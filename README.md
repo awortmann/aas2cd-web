@@ -52,7 +52,7 @@ und bindet das ausführbare Jar eines GitHub-Releases ein; Jackson kommt aus die
 | Endpunkt | Bedeutung |
 |---|---|
 | `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `validate` (jeweils `true`/`false`), `graphics` (`none`, `compact` oder `detailed`, Standard `none`). Antwort: JSON mit `ok`, `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `cdSvg`, `odSvg` (SVG oder `null`), `log` (Einträge mit `ms`, `level`, `message`, bei Bezug auf eine Diagrammzeile zusätzlich `diagram` (`cd` oder `od`), `line` und, von MontiCore, `column`). Kommt eine zweite Übersetzung desselben Clients vor Ablauf der Sperre, antwortet der Dienst mit `429`, `Retry-After` und `retryAfterMs` |
-| `GET /api/health` | `{"status":"ok","aas2cd":"0.2.0","rateLimitSeconds":10}` |
+| `GET /api/health` | `{"status":"ok","aas2cd":"0.3.0","rateLimitSeconds":10}` |
 
 ```bash
 curl -s --data-binary @web/examples/milling-machine.json "http://localhost:8080/api/translate?fileName=milling-machine.json"
