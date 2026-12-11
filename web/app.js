@@ -11,6 +11,7 @@ const AUTO_DELAY_MS = 900;        // debounce of the live translation while typi
 const COLD_START_HINT_MS = 3500;  // after this, say that the service is probably starting
 const MAX_TEXTAREA_BYTES = 2_000_000; // larger files are sent as file, not shown in the editor
 const MAX_RUNS_IN_LOG = 15;
+const DEFAULT_COOLDOWN_S = 10;     // until the health check gives the service's own limit
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -41,6 +42,10 @@ const state = {
   lastSent: null,       // fingerprint of the last translated input, to skip repeats
   controller: null,     // AbortController of the running request
   run: 0,
+  cooldownMs: DEFAULT_COOLDOWN_S * 1000, // from the health check of the service
+  cooldownUntil: 0,     // performance.now() until which no translation may start
+  cooldownTotal: 1,     // length of the current cooldown, for the progress fill
+  pending: null,        // { force } of a translation that waits for the cooldown
 };
 
 /* ---------------------------------------------------------------------------------------------
@@ -222,6 +227,7 @@ el.input.addEventListener("input", () => {
   clearTimeout(debounce);
   if (!el.input.value.trim()) {
     state.textFileName = null;
+    state.pending = null;
     showEmpty();
     return;
   }
@@ -292,6 +298,7 @@ async function translate(force = false) {
   clearTimeout(debounce);
   const input = currentInput();
   if (!input) {
+    state.pending = null;
     showEmpty();
     return;
   }
@@ -301,6 +308,18 @@ async function translate(force = false) {
       && state.lastSent[1] === fingerprint[1]) {
     return;
   }
+  if (performance.now() < state.cooldownUntil) {
+    // too early: translate as soon as the cooldown is over (the button shows the countdown)
+    if (!state.pending) {
+      log("DEBUG", `Übersetzung folgt in ${cooldownSeconds()} s `
+        + `(höchstens eine Übersetzung pro ${state.cooldownMs / 1000} s).`, state.run);
+    }
+    state.pending = { force: force || Boolean(state.pending && state.pending.force) };
+    markStale();
+    updateCooldown();
+    return;
+  }
+  state.pending = null;
   state.lastSent = fingerprint;
 
   if (state.controller) state.controller.abort();
@@ -318,6 +337,7 @@ async function translate(force = false) {
   }, COLD_START_HINT_MS);
 
   log("DEBUG", `Sende ${input.fileName} an ${API || window.location.origin}/api/translate`, run);
+  startCooldown(state.cooldownMs);
   try {
     const response = await fetch(`${API}/api/translate?${query}`, {
       method: "POST",
@@ -333,6 +353,15 @@ async function translate(force = false) {
       throw new Error(`Antwort des Dienstes ist kein JSON (HTTP ${response.status})`);
     }
     if (run !== state.run) return; // a newer request is under way
+    if (response.status === 429) {
+      // the service counts differently (e.g. another tab): wait as long as it says, then retry
+      state.lastSent = null;
+      log("WARN", data.error || "Zu viele Übersetzungen, bitte kurz warten.", run, elapsed);
+      startCooldown(Number(data.retryAfterMs) || state.cooldownMs);
+      state.pending = { force: true };
+      updateCooldown();
+      return;
+    }
     for (const e of data.log || []) log(e.level, e.message, run, e.ms);
     log("DEBUG", `Antwort nach ${elapsed} ms (HTTP ${response.status}).`, run, elapsed);
     setServerState("up", "Dienst bereit");
@@ -357,6 +386,50 @@ async function translate(force = false) {
     clearTimeout(coldStart);
     if (run === state.run) el.busy.hidden = true;
   }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * cooldown: at most one translation per state.cooldownMs, shown as countdown on the button
+ * ------------------------------------------------------------------------------------------- */
+
+let cooldownTimer = null;
+
+function cooldownSeconds() {
+  return Math.max(1, Math.ceil((state.cooldownUntil - performance.now()) / 1000));
+}
+
+function startCooldown(ms) {
+  if (!(ms > 0)) return;
+  state.cooldownUntil = performance.now() + ms;
+  state.cooldownTotal = ms;
+  updateCooldown();
+}
+
+function updateCooldown() {
+  clearTimeout(cooldownTimer);
+  const remaining = state.cooldownUntil - performance.now();
+  const button = el.translate;
+  if (remaining <= 0) {
+    button.classList.remove("cooling");
+    button.style.removeProperty("--progress");
+    button.textContent = "Übersetzen";
+    button.title = "Übersetzen (Strg/⌘ + Enter)";
+    if (state.pending) {
+      const { force } = state.pending;
+      state.pending = null;
+      translate(force);
+    }
+    return;
+  }
+  const seconds = cooldownSeconds();
+  button.classList.add("cooling");
+  button.style.setProperty("--progress", `${(1 - remaining / state.cooldownTotal) * 100}%`);
+  button.textContent = state.pending ? `Übersetzt in ${seconds} s` : `Bereit in ${seconds} s`;
+  button.title = state.pending
+    ? "Die Änderung wird übersetzt, sobald der Countdown abgelaufen ist."
+    : `Höchstens eine Übersetzung pro ${state.cooldownMs / 1000} s. `
+      + "Ein Klick jetzt übersetzt nach Ablauf des Countdowns.";
+  cooldownTimer = setTimeout(updateCooldown, Math.min(100, remaining));
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -519,6 +592,7 @@ async function checkHealth() {
     const data = await response.json();
     setServerState("up", "Dienst bereit");
     el.versionInfo.textContent = data.aas2cd ? `${data.aas2cd}` : "";
+    if (Number.isFinite(data.rateLimitSeconds)) state.cooldownMs = data.rateLimitSeconds * 1000;
     log("DEBUG", `Dienst erreichbar (aas2cd ${data.aas2cd}), Antwort nach `
       + `${Math.round(performance.now() - started)} ms.`, 0);
   } catch (e) {

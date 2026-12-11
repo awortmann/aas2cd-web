@@ -33,7 +33,8 @@ import java.util.concurrent.Executors;
  *
  * <p>Environment: {@code PORT} (default 8080, set by Cloud Run), {@code ALLOWED_ORIGINS}
  * (comma-separated origins for CORS, default {@code *}), {@code MAX_UPLOAD_MB} (default 20),
- * {@code WEB_ROOT}.
+ * {@code RATE_LIMIT_SECONDS} (one translation per client and this many seconds, default 10,
+ * 0 switches the limit off), {@code WEB_ROOT}.
  */
 public final class Server {
 
@@ -50,11 +51,13 @@ public final class Server {
   private final String[] allowedOrigins;
   private final int maxUploadBytes;
   private final Path webRoot;
+  private final RateLimiter rateLimiter;
 
-  private Server(String allowedOrigins, int maxUploadMb, Path webRoot) {
+  private Server(String allowedOrigins, int maxUploadMb, Path webRoot, int rateLimitSeconds) {
     this.allowedOrigins = allowedOrigins.split("\\s*,\\s*");
     this.maxUploadBytes = maxUploadMb * 1024 * 1024;
     this.webRoot = webRoot;
+    this.rateLimiter = new RateLimiter(rateLimitSeconds * 1000L);
   }
 
   /**
@@ -74,7 +77,8 @@ public final class Server {
     String root = System.getenv("WEB_ROOT");
     Server server = new Server(env("ALLOWED_ORIGINS", "*"),
         Integer.parseInt(env("MAX_UPLOAD_MB", "20")),
-        root == null || root.isBlank() ? null : Path.of(root).toAbsolutePath().normalize());
+        root == null || root.isBlank() ? null : Path.of(root).toAbsolutePath().normalize(),
+        Integer.parseInt(env("RATE_LIMIT_SECONDS", "10")));
     HttpServer http = HttpServer.create(new InetSocketAddress(port), 0);
     http.createContext("/", server::handle);
     http.setExecutor(Executors.newFixedThreadPool(
@@ -107,7 +111,8 @@ public final class Server {
         translate(exchange);
       } else if ("/api/health".equals(path) && "GET".equals(method)) {
         ObjectNode body = JSON.createObjectNode().put("status", "ok")
-            .put("aas2cd", TranslationService.VERSION);
+            .put("aas2cd", TranslationService.VERSION)
+            .put("rateLimitSeconds", rateLimiter.windowMillis() / 1000);
         sendJson(exchange, 200, body);
       } else if (path.startsWith("/api/")) {
         sendError(exchange, 404, "Unbekannter Endpunkt " + method + " " + path);
@@ -124,6 +129,16 @@ public final class Server {
   }
 
   private void translate(HttpExchange exchange) throws IOException {
+    long wait = rateLimiter.tryAcquire(client(exchange));
+    if (wait > 0) {
+      long seconds = (wait + 999) / 1000;
+      exchange.getResponseHeaders().set("Retry-After", Long.toString(seconds));
+      ObjectNode body = JSON.createObjectNode().put("ok", false).put("retryAfterMs", wait)
+          .put("error", "Zu viele Übersetzungen: die nächste ist in " + seconds
+              + " s möglich.");
+      sendJson(exchange, 429, body);
+      return;
+    }
     byte[] content;
     try (InputStream in = exchange.getRequestBody()) {
       content = in.readNBytes(maxUploadBytes + 1);
@@ -164,6 +179,19 @@ public final class Server {
         + (result.log().isEmpty() ? 0 : result.log().get(result.log().size() - 1).millis())
         + " ms");
     sendJson(exchange, 200, body);
+  }
+
+  /**
+   * The client's address. Cloud Run appends the address it sees to {@code X-Forwarded-For}, so
+   * the last entry is the one a client cannot forge; without the header (locally) the socket's.
+   */
+  private static String client(HttpExchange exchange) {
+    String forwarded = exchange.getRequestHeaders().getFirst("X-Forwarded-For");
+    if (forwarded != null && !forwarded.isBlank()) {
+      String[] parts = forwarded.split(",");
+      return parts[parts.length - 1].trim();
+    }
+    return exchange.getRemoteAddress().getAddress().getHostAddress();
   }
 
   private void serveStatic(HttpExchange exchange, String path) throws IOException {

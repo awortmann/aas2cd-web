@@ -134,6 +134,14 @@ button.primary {
   cursor: pointer;
 }
 button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+/* countdown after a translation: the fill grows until the next translation is allowed */
+#translateBtn { min-width: 152px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#translateBtn.cooling,
+#translateBtn.cooling:hover {
+  background: linear-gradient(to right, #7fa9c1 var(--progress, 0%), #b9cfdc var(--progress, 0%));
+  color: #0f2b46;
+  cursor: progress;
+}
 
 button.download {
   background: #fff;

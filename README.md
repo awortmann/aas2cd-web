@@ -34,8 +34,8 @@ und bindet das ausführbare Jar eines GitHub-Releases ein; Jackson kommt aus die
 
 | Endpunkt | Bedeutung |
 |---|---|
-| `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `validate` (jeweils `true`/`false`). Antwort: JSON mit `ok`, `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `log` (Einträge mit `ms`, `level`, `message`) |
-| `GET /api/health` | `{"status":"ok","aas2cd":"0.1.0"}` |
+| `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `validate` (jeweils `true`/`false`). Antwort: JSON mit `ok`, `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `log` (Einträge mit `ms`, `level`, `message`). Kommt eine zweite Übersetzung desselben Clients vor Ablauf der Sperre, antwortet der Dienst mit `429`, `Retry-After` und `retryAfterMs` |
+| `GET /api/health` | `{"status":"ok","aas2cd":"0.1.0","rateLimitSeconds":10}` |
 
 ```bash
 curl -s --data-binary @web/examples/milling-machine.json "http://localhost:8080/api/translate?fileName=milling-machine.json"
@@ -48,6 +48,7 @@ curl -s --data-binary @web/examples/milling-machine.json "http://localhost:8080/
 | `PORT` | `8080` | Port (setzt Cloud Run) |
 | `ALLOWED_ORIGINS` | `*` | erlaubte Origins für CORS, kommagetrennt, z. B. `https://awortmann.github.io` |
 | `MAX_UPLOAD_MB` | `20` | größte Eingabe |
+| `RATE_LIMIT_SECONDS` | `10` | höchstens eine Übersetzung pro Client (IP-Adresse) und so vielen Sekunden; `0` schaltet die Sperre ab. Die Seite zeigt die Wartezeit als Countdown auf dem Button und holt eine Übersetzung, die in die Sperre fällt, danach nach. Der Zähler liegt im Speicher je Instanz: bei zwei Cloud-Run-Instanzen sind im ungünstigsten Fall zwei Übersetzungen pro Sperrzeit möglich |
 | `THREADS` | `4` | parallele Anfragen; MontiCore-Validierungen laufen ohnehin nacheinander |
 | `WEB_ROOT` | – | liefert zusätzlich die Seite aus diesem Ordner aus (lokal, Test) |
 
