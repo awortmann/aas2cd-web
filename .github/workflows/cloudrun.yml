@@ -1,0 +1,43 @@
+# Builds the container and deploys it to Google Cloud Run. Authentication uses Workload Identity
+# Federation (no service account key in GitHub). Needs (Settings → Secrets and variables →
+# Actions):
+#   variables: GCP_PROJECT_ID, GCP_REGION (e.g. europe-west1), ALLOWED_ORIGINS
+#              (e.g. https://awortmann.github.io)
+#   secrets:   GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT
+# See README.md, section "Cloud Run".
+name: Cloud Run
+
+on:
+  push:
+    branches: [main]
+    paths: ['server/**', 'Dockerfile', 'web/examples/**', '.github/workflows/cloudrun.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cloudrun
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy
+        env:
+          SERVICE: aas2cd-web
+          REGION: ${{ vars.GCP_REGION }}
+          ALLOWED_ORIGINS: ${{ vars.ALLOWED_ORIGINS }}
+          CLOUDSDK_CORE_PROJECT: ${{ vars.GCP_PROJECT_ID }}
+        run: scripts/deploy-cloudrun.sh

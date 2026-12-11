@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>aas2cd – Verwaltungsschale zu Klassen- und Objektdiagramm</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">aas<b>2</b>cd</span>
+      <span class="tagline">Verwaltungsschale (AAS V3.0) → UML/P-Klassendiagramm und Objektdiagramm</span>
+    </div>
+    <div class="server-state" id="serverState" title="Zustand des Übersetzungsdienstes">
+      <span class="dot"></span><span id="serverStateText">Dienst wird geprüft …</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="translator">
+      <!-- left: source -->
+      <div class="pane source" id="sourcePane">
+        <div class="pane-head">
+          <div class="lang">
+            <span class="lang-label">AAS</span>
+            <span class="lang-hint">JSON, XML oder AASX</span>
+          </div>
+          <div class="actions">
+            <button type="button" class="ghost" id="openFile" title="Datei öffnen (.json, .xml, .aasx)">Öffnen …</button>
+            <input type="file" id="fileInput" accept=".json,.xml,.aasx" hidden>
+            <select id="exampleSelect" class="ghost" title="Beispiel laden">
+              <option value="">Beispiel …</option>
+              <option value="examples/milling-machine.json">Fräsmaschine (mit Instanzwerten)</option>
+              <option value="examples/nameplate-3-0-3.json">IDTA Nameplate 3.0.3 (Template)</option>
+            </select>
+            <button type="button" class="icon" id="clearInput" title="Eingabe leeren" aria-label="Eingabe leeren">✕</button>
+          </div>
+        </div>
+        <div class="editor-wrap">
+          <textarea id="aasInput" spellcheck="false" autocomplete="off"
+            placeholder="AAS hier einfügen (JSON oder XML) &#10;oder eine .json-, .xml- bzw. .aasx-Datei hierher ziehen."></textarea>
+          <div class="binary-file" id="binaryFile" hidden>
+            <div class="binary-icon">📦</div>
+            <div class="binary-name" id="binaryName"></div>
+            <div class="binary-size" id="binarySize"></div>
+            <button type="button" class="ghost" id="binaryClear">Andere Eingabe</button>
+          </div>
+          <div class="drop-hint" id="dropHint">Datei loslassen zum Übersetzen</div>
+        </div>
+        <div class="pane-foot">
+          <details class="options">
+            <summary>Optionen</summary>
+            <div class="option-grid">
+              <label>Diagrammname <input type="text" id="optName" placeholder="automatisch"></label>
+              <label>Paket <input type="text" id="optPackage" placeholder="keins"></label>
+              <label class="check"><input type="checkbox" id="optShells" checked> Klassen für Verwaltungsschalen</label>
+              <label class="check"><input type="checkbox" id="optSemanticIds" checked> semanticId-Stereotype</label>
+              <label class="check"><input type="checkbox" id="optMerge" checked> Klassen über semanticId zusammenführen</label>
+              <label class="check"><input type="checkbox" id="optDocumentation" checked> Dokumentation (Beschreibungen, IEC 61360)</label>
+              <label class="check"><input type="checkbox" id="optMergeInstances"> Instanz-Submodelle ins Template zusammenführen</label>
+              <label class="check"><input type="checkbox" id="optValidate" checked> mit MontiCore validieren</label>
+            </div>
+          </details>
+          <span class="counter" id="inputCounter">0 Zeichen</span>
+          <button type="button" class="primary" id="translateBtn" title="Übersetzen (Strg/⌘ + Enter)">Übersetzen</button>
+        </div>
+      </div>
+
+      <!-- right: translation -->
+      <div class="pane target">
+        <div class="result" id="cdBlock">
+          <div class="pane-head">
+            <div class="lang">
+              <span class="lang-label">Klassendiagramm</span>
+              <span class="lang-hint">CD4Code</span>
+              <span class="badge" id="cdBadge" hidden></span>
+            </div>
+            <div class="actions">
+              <button type="button" class="icon" data-copy="cd" title="In die Zwischenablage kopieren" aria-label="Klassendiagramm kopieren" disabled>⧉</button>
+              <button type="button" class="download" id="cdDownload" disabled>⤓ .cd<span class="long"> herunterladen</span></button>
+            </div>
+          </div>
+          <pre class="output" id="cdOutput"><span class="placeholder">Die Übersetzung erscheint hier.</span></pre>
+        </div>
+        <div class="result" id="odBlock">
+          <div class="pane-head">
+            <div class="lang">
+              <span class="lang-label">Objektdiagramm</span>
+              <span class="lang-hint">OD4Development</span>
+              <span class="badge" id="odBadge" hidden></span>
+            </div>
+            <div class="actions">
+              <button type="button" class="icon" data-copy="od" title="In die Zwischenablage kopieren" aria-label="Objektdiagramm kopieren" disabled>⧉</button>
+              <button type="button" class="download" id="odDownload" disabled>⤓ .od<span class="long"> herunterladen</span></button>
+            </div>
+          </div>
+          <pre class="output" id="odOutput"><span class="placeholder">Enthält die AAS Instanzwerte, erscheint hier das Objektdiagramm.</span></pre>
+        </div>
+        <div class="busy" id="busy" hidden>
+          <div class="spinner"></div>
+          <div id="busyText">Übersetze …</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- log -->
+    <section class="log-panel">
+      <div class="log-head">
+        <h2>Protokoll</h2>
+        <div class="log-controls">
+          <label for="logLevel">Stufe</label>
+          <select id="logLevel">
+            <option value="DEBUG">DEBUG</option>
+            <option value="INFO" selected>INFO</option>
+            <option value="WARN">WARN</option>
+            <option value="ERROR">ERROR</option>
+          </select>
+          <span class="log-counts" id="logCounts"></span>
+          <button type="button" class="ghost" id="clearLog">Leeren</button>
+        </div>
+      </div>
+      <ol class="log" id="log"></ol>
+    </section>
+  </main>
+
+  <footer>
+    Übersetzung mit <a href="https://github.com/awortmann/aas2cd" target="_blank" rel="noopener">aas2cd</a>
+    <span id="versionInfo"></span> · Validierung mit MontiCore CD4Code und OD4Development
+  </footer>
+</body>
+</html>

@@ -1,0 +1,46 @@
+# Publishes the web page (folder web/) on GitHub Pages. The address of the translation service
+# comes from the repository variable AAS2CD_API_URL (Settings → Secrets and variables → Actions
+# → Variables), e.g. https://aas2cd-web-xxxxxxxx-ew.a.run.app
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Point the page to the translation service
+        env:
+          API_URL: ${{ vars.AAS2CD_API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then
+            echo "::error::repository variable AAS2CD_API_URL is not set"
+            exit 1
+          fi
+          printf 'window.AAS2CD_CONFIG = {\n  apiUrl: "%s"\n};\n' "$API_URL" > web/config.js
+          cat web/config.js
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: deployment
+        uses: actions/deploy-pages@v4

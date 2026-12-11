@@ -1,0 +1,143 @@
+# aas2cd-web: Verwaltungsschale → Klassen- und Objektdiagramm im Browser
+
+Eine kleine Web-Oberfläche für [aas2cd](https://github.com/awortmann/aas2cd). Links fügt man eine
+Verwaltungsschale (AAS V3.0) ein, rechts erscheinen das UML/P-Klassendiagramm (CD4Code) und,
+sofern die AAS Instanzwerte enthält, das Objektdiagramm (OD4Development). Beide lassen sich
+herunterladen. Darunter steht das Protokoll der Übersetzung, filterbar nach DEBUG, INFO, WARN
+und ERROR.
+
+- **Eingabe:** JSON oder XML direkt ins Textfeld, oder eine `.json`-, `.xml`- bzw. `.aasx`-Datei
+  öffnen bzw. hineinziehen. Beim Tippen wird nach einer kurzen Pause automatisch übersetzt;
+  `Strg`/`⌘` + `Enter` übersetzt sofort.
+- **Optionen:** Diagrammname, Paket und die Schalter der aas2cd-Kommandozeile
+  (`--no-shells`, `--no-semantic-ids`, `--no-merge`, `--no-documentation`, `--merge-instances`,
+  `--no-validate`).
+- **Ausgabe:** beide Diagramme mit Validierungsergebnis von MontiCore, Kopieren und Download als
+  `<Name>.cd` bzw. `<Name>.od`.
+- **Protokoll:** die Übersetzungshinweise, die die Kommandozeile auf stderr schreibt (WARN), die
+  Befunde der MontiCore-Validierung (WARN/ERROR), Kennzahlen (INFO) und Laufzeiten, Optionen und
+  Versionen (DEBUG). Die gewählte Stufe merkt sich der Browser.
+
+## Aufbau
+
+```
+web/        statische Seite (HTML, CSS, JavaScript ohne Build-Schritt) → GitHub Pages
+server/     Java-21-Dienst auf dem HTTP-Server des JDK, ruft aas2cd als Bibliothek auf → Cloud Run
+Dockerfile  Container für Cloud Run: aas2cd-Release-Jar (mit SHA-256-Prüfung) + Dienst
+```
+
+Der Dienst hat außer aas2cd keine Abhängigkeiten. Er nutzt die öffentliche API von aas2cd
+(`AasLoader`, `AasToCdTranslator`, `CdPrinter`, `OdPrinter`, `CdValidator`, `OdValidator`)
+und bindet das ausführbare Jar eines GitHub-Releases ein; Jackson kommt aus diesem Jar mit.
+
+### API
+
+| Endpunkt | Bedeutung |
+|---|---|
+| `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `validate` (jeweils `true`/`false`). Antwort: JSON mit `ok`, `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `log` (Einträge mit `ms`, `level`, `message`) |
+| `GET /api/health` | `{"status":"ok","aas2cd":"0.1.0"}` |
+
+```bash
+curl -s --data-binary @web/examples/milling-machine.json "http://localhost:8080/api/translate?fileName=milling-machine.json"
+```
+
+### Umgebungsvariablen des Dienstes
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `PORT` | `8080` | Port (setzt Cloud Run) |
+| `ALLOWED_ORIGINS` | `*` | erlaubte Origins für CORS, kommagetrennt, z. B. `https://awortmann.github.io` |
+| `MAX_UPLOAD_MB` | `20` | größte Eingabe |
+| `THREADS` | `4` | parallele Anfragen; MontiCore-Validierungen laufen ohnehin nacheinander |
+| `WEB_ROOT` | – | liefert zusätzlich die Seite aus diesem Ordner aus (lokal, Test) |
+
+## Lokal starten
+
+Mit JDK 21 oder neuer, ohne Docker:
+
+```bash
+scripts/dev.sh
+```
+
+Das Skript lädt einmalig das aas2cd-Jar, kompiliert den Dienst und liefert API und Seite unter
+<http://localhost:8080> aus. Alternativ mit Docker:
+
+```bash
+docker build -t aas2cd-web .
+```
+
+```bash
+docker run --rm -p 8080:8080 -e WEB_ROOT=/app/web aas2cd-web
+```
+
+## Veröffentlichen
+
+### 1. Cloud Run (Übersetzungsdienst)
+
+Einmalig: ein Google-Cloud-Projekt mit Abrechnungskonto anlegen (für das kostenlose Kontingent
+nötig) und die [gcloud CLI](https://cloud.google.com/sdk/docs/install) installieren.
+
+```bash
+gcloud auth login
+```
+
+```bash
+gcloud config set project <projekt-id>
+```
+
+```bash
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+```
+
+In Projekten neuerer Organisationen bekommt das Standard-Dienstkonto, mit dem Cloud Build
+baut, keine Rechte mehr automatisch. Es braucht die Rolle *Cloud Run Builder*:
+
+```bash
+PROJECT_NUMBER=$(gcloud projects describe "$(gcloud config get-value project)" --format='value(projectNumber)')
+gcloud projects add-iam-policy-binding "$(gcloud config get-value project)" --member="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" --role=roles/run.builder
+```
+
+Dann bauen und ausrollen; der Origin ist die Adresse der GitHub-Pages-Seite. Das Skript macht
+den Dienst mit `--no-invoker-iam-check` öffentlich, weil neuere Organisationen eine Freigabe
+für `allUsers` per Richtlinie verbieten:
+
+```bash
+ALLOWED_ORIGINS=https://awortmann.github.io scripts/deploy-cloudrun.sh
+```
+
+Das Skript gibt am Ende die Adresse des Dienstes aus (`https://aas2cd-web-….run.app`). Die
+Einstellungen halten den Dienst im kostenlosen Kontingent von Cloud Run, solange er wenig
+genutzt wird: keine dauerhaft laufende Instanz (`--min-instances 0`), höchstens zwei Instanzen,
+1 GiB Speicher, CPU nur während Anfragen. Nach Leerlauf dauert die erste Anfrage daher einige
+Sekunden (Kaltstart); die Seite zeigt das an und weckt den Dienst schon beim Laden. Ein im
+Docker-Build erzeugtes CDS-Archiv verkürzt den Kaltstart.
+
+Empfehlenswert: ein Budget mit Benachrichtigung im Abrechnungskonto und eine Cleanup-Policy für
+alte Images im Artifact Registry (das kostenlose Kontingent dort sind 0,5 GB).
+
+**Automatisch per GitHub Actions** (`.github/workflows/cloudrun.yml`, bei Änderungen an
+`server/` oder `Dockerfile`): braucht Workload Identity Federation zwischen GitHub und Google
+Cloud, siehe
+[google-github-actions/auth](https://github.com/google-github-actions/auth#preferred-direct-workload-identity-federation),
+und im Repository die Variablen `GCP_PROJECT_ID`, `GCP_REGION`, `ALLOWED_ORIGINS` sowie die
+Secrets `GCP_WORKLOAD_IDENTITY_PROVIDER` und `GCP_SERVICE_ACCOUNT`. Der manuelle Weg oben reicht
+aber völlig.
+
+### 2. GitHub Pages (Oberfläche)
+
+1. Im Repository unter *Settings → Pages* als Quelle **GitHub Actions** wählen.
+2. Unter *Settings → Secrets and variables → Actions → Variables* die Variable
+   `AAS2CD_API_URL` auf die Adresse des Cloud-Run-Dienstes setzen.
+3. Den Workflow *Pages* starten (oder etwas unter `web/` ändern und pushen).
+
+Der Workflow schreibt die Adresse in `web/config.js` und veröffentlicht den Ordner `web/`.
+
+## aas2cd aktualisieren
+
+Im `Dockerfile` `AAS2CD_VERSION` und `AAS2CD_SHA256` auf das neue Release setzen (die Prüfsumme
+steht als `.sha256`-Datei am Release). `scripts/dev.sh` liest beide Werte von dort.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE). Die Beispiele unter `web/examples/` stammen aus den Testdaten von
+aas2cd.

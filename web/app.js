@@ -1,0 +1,535 @@
+"use strict";
+
+/* ---------------------------------------------------------------------------------------------
+ * aas2cd web app: sends the AAS to the translation service and shows class diagram, object
+ * diagram and log. No framework, no build step.
+ * ------------------------------------------------------------------------------------------- */
+
+const API = ((window.AAS2CD_CONFIG && window.AAS2CD_CONFIG.apiUrl) || "").replace(/\/+$/, "");
+const LEVELS = ["DEBUG", "INFO", "WARN", "ERROR"];
+const AUTO_DELAY_MS = 900;        // debounce of the live translation while typing
+const COLD_START_HINT_MS = 3500;  // after this, say that the service is probably starting
+const MAX_TEXTAREA_BYTES = 2_000_000; // larger files are sent as file, not shown in the editor
+const MAX_RUNS_IN_LOG = 15;
+
+const $ = (id) => document.getElementById(id);
+const el = {
+  input: $("aasInput"), counter: $("inputCounter"), translate: $("translateBtn"),
+  sourcePane: $("sourcePane"), fileInput: $("fileInput"), openFile: $("openFile"),
+  example: $("exampleSelect"), clear: $("clearInput"),
+  binary: $("binaryFile"), binaryName: $("binaryName"), binarySize: $("binarySize"),
+  binaryClear: $("binaryClear"),
+  cdOut: $("cdOutput"), odOut: $("odOutput"), cdBadge: $("cdBadge"), odBadge: $("odBadge"),
+  cdDownload: $("cdDownload"), odDownload: $("odDownload"),
+  busy: $("busy"), busyText: $("busyText"),
+  log: $("log"), logLevel: $("logLevel"), logCounts: $("logCounts"), clearLog: $("clearLog"),
+  serverState: $("serverState"), serverStateText: $("serverStateText"),
+  versionInfo: $("versionInfo"),
+  opt: {
+    name: $("optName"), pkg: $("optPackage"), shells: $("optShells"),
+    semanticIds: $("optSemanticIds"), merge: $("optMerge"),
+    documentation: $("optDocumentation"), mergeInstances: $("optMergeInstances"),
+    validate: $("optValidate"),
+  },
+};
+
+/** Current input: typed text, or a file kept as bytes (AASX, or too large to show). */
+const state = {
+  textFileName: null,   // file name of text loaded from a file or example
+  binary: null,         // { name, bytes } for AASX / large files
+  result: null,         // last successful answer of the service
+  lastSent: null,       // fingerprint of the last translated input, to skip repeats
+  controller: null,     // AbortController of the running request
+  run: 0,
+};
+
+/* ---------------------------------------------------------------------------------------------
+ * log
+ * ------------------------------------------------------------------------------------------- */
+
+const logEntries = []; // { run, ms, level, message, source: "server" | "client" }
+
+function log(level, message, run = state.run, ms = null) {
+  logEntries.push({ run, ms, level, message });
+  trimLog();
+  renderLog();
+}
+
+function trimLog() {
+  const runs = [...new Set(logEntries.map((e) => e.run))];
+  if (runs.length > MAX_RUNS_IN_LOG) {
+    const keep = new Set(runs.slice(-MAX_RUNS_IN_LOG));
+    for (let i = logEntries.length - 1; i >= 0; i--) {
+      if (!keep.has(logEntries[i].run)) logEntries.splice(i, 1);
+    }
+  }
+}
+
+function renderLog() {
+  const min = LEVELS.indexOf(el.logLevel.value);
+  const visible = logEntries.filter((e) => LEVELS.indexOf(e.level) >= min);
+  const frag = document.createDocumentFragment();
+  let previousRun = null;
+  for (const e of visible) {
+    const li = document.createElement("li");
+    li.className = e.level + (e.run !== previousRun ? " run" : "");
+    previousRun = e.run;
+    const t = document.createElement("span");
+    t.className = "t";
+    t.textContent = e.ms == null ? "" : `${e.ms} ms`;
+    const lvl = document.createElement("span");
+    lvl.className = "lvl";
+    lvl.textContent = e.level;
+    const msg = document.createElement("span");
+    msg.className = "msg";
+    msg.textContent = e.message;
+    li.append(t, lvl, msg);
+    frag.append(li);
+  }
+  el.log.replaceChildren(frag);
+  el.log.scrollTop = el.log.scrollHeight;
+
+  // counts of the latest run, all levels, so hidden warnings are still noticed
+  const latest = logEntries.filter((e) => e.run === state.run);
+  const n = (lvl) => latest.filter((e) => e.level === lvl).length;
+  const parts = [];
+  if (n("ERROR")) parts.push(`<span class="n-err">${n("ERROR")} Fehler</span>`);
+  if (n("WARN")) parts.push(`<span class="n-warn">${n("WARN")} Warnung${n("WARN") > 1 ? "en" : ""}</span>`);
+  const hidden = latest.length - latest.filter((e) => LEVELS.indexOf(e.level) >= min).length;
+  if (hidden) parts.push(`<span>${hidden} ausgeblendet</span>`);
+  el.logCounts.innerHTML = parts.join(" · ");
+}
+
+el.logLevel.value = localStorage.getItem("aas2cd.logLevel") || "INFO";
+el.logLevel.addEventListener("change", () => {
+  localStorage.setItem("aas2cd.logLevel", el.logLevel.value);
+  renderLog();
+});
+el.clearLog.addEventListener("click", () => {
+  logEntries.length = 0;
+  renderLog();
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * input
+ * ------------------------------------------------------------------------------------------- */
+
+function formatBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function updateCounter() {
+  if (state.binary) {
+    el.counter.textContent = formatBytes(state.binary.bytes.byteLength);
+  } else {
+    const len = el.input.value.length;
+    el.counter.textContent = `${len.toLocaleString("de-DE")} Zeichen`;
+  }
+}
+
+function setBinary(name, bytes) {
+  state.binary = { name, bytes };
+  state.textFileName = null;
+  el.binaryName.textContent = name;
+  el.binarySize.textContent = formatBytes(bytes.byteLength);
+  el.binary.hidden = false;
+  el.input.value = "";
+  updateCounter();
+}
+
+function setText(text, fileName) {
+  state.binary = null;
+  state.textFileName = fileName;
+  el.binary.hidden = true;
+  el.input.value = text;
+  updateCounter();
+}
+
+function clearInput() {
+  setText("", null);
+  state.lastSent = null;
+  if (state.controller) state.controller.abort();
+  showEmpty();
+  el.input.focus();
+}
+
+async function loadFile(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const isZip = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK"
+  state.run++;
+  if (isZip || /\.aasx$/i.test(file.name) || bytes.length > MAX_TEXTAREA_BYTES) {
+    setBinary(file.name, bytes);
+    log("INFO", `Datei ${file.name} geladen (${formatBytes(bytes.length)}, wird als Datei gesendet).`);
+  } else {
+    setText(new TextDecoder("utf-8").decode(bytes), file.name);
+    log("INFO", `Datei ${file.name} geladen (${formatBytes(bytes.length)}).`);
+  }
+  translate();
+}
+
+el.openFile.addEventListener("click", () => el.fileInput.click());
+el.fileInput.addEventListener("change", () => {
+  if (el.fileInput.files[0]) loadFile(el.fileInput.files[0]);
+  el.fileInput.value = "";
+});
+el.clear.addEventListener("click", clearInput);
+el.binaryClear.addEventListener("click", clearInput);
+
+el.example.addEventListener("change", async () => {
+  const url = el.example.value;
+  el.example.value = "";
+  if (!url) return;
+  state.run++;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    setText(await response.text(), url.split("/").pop());
+    log("INFO", `Beispiel ${url.split("/").pop()} geladen.`);
+    translate();
+  } catch (e) {
+    log("ERROR", `Beispiel ${url} konnte nicht geladen werden: ${e.message}`);
+  }
+});
+
+// drag and drop onto the source pane
+let dragDepth = 0;
+el.sourcePane.addEventListener("dragenter", (e) => {
+  e.preventDefault();
+  dragDepth++;
+  el.sourcePane.classList.add("dragging");
+});
+el.sourcePane.addEventListener("dragover", (e) => e.preventDefault());
+el.sourcePane.addEventListener("dragleave", () => {
+  if (--dragDepth <= 0) {
+    dragDepth = 0;
+    el.sourcePane.classList.remove("dragging");
+  }
+});
+el.sourcePane.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  el.sourcePane.classList.remove("dragging");
+  const file = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (file) loadFile(file);
+});
+
+// live translation while typing, like a translator
+let debounce = null;
+el.input.addEventListener("input", () => {
+  updateCounter();
+  clearTimeout(debounce);
+  if (!el.input.value.trim()) {
+    state.textFileName = null;
+    showEmpty();
+    return;
+  }
+  markStale();
+  debounce = setTimeout(translate, AUTO_DELAY_MS);
+});
+
+// pasting over the whole text starts a new input: forget the name of a loaded file
+el.input.addEventListener("paste", () => {
+  if (el.input.selectionStart === 0 && el.input.selectionEnd === el.input.value.length) {
+    state.textFileName = null;
+  }
+});
+
+// Tab inserts two spaces instead of leaving the editor
+el.input.addEventListener("keydown", (e) => {
+  if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault();
+    el.input.setRangeText("  ", el.input.selectionStart, el.input.selectionEnd, "end");
+    el.input.dispatchEvent(new Event("input"));
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    translate(true);
+  }
+});
+el.translate.addEventListener("click", () => translate(true));
+
+for (const input of Object.values(el.opt)) {
+  input.addEventListener(input.type === "checkbox" ? "change" : "input", () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(translate, input.type === "checkbox" ? 0 : AUTO_DELAY_MS);
+  });
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * translation
+ * ------------------------------------------------------------------------------------------- */
+
+function currentInput() {
+  if (state.binary) {
+    return { fileName: state.binary.name, body: state.binary.bytes, fingerprint: state.binary };
+  }
+  const text = el.input.value;
+  if (!text.trim()) return null;
+  const fileName = state.textFileName
+    || (text.trimStart().startsWith("<") ? "eingabe.xml" : "eingabe.json");
+  return { fileName, body: text, fingerprint: text };
+}
+
+function queryString(fileName) {
+  const o = el.opt;
+  const params = new URLSearchParams({
+    fileName,
+    shells: o.shells.checked, semanticIds: o.semanticIds.checked, merge: o.merge.checked,
+    documentation: o.documentation.checked, mergeInstances: o.mergeInstances.checked,
+    validate: o.validate.checked,
+  });
+  if (o.name.value.trim()) params.set("name", o.name.value.trim());
+  if (o.pkg.value.trim()) params.set("package", o.pkg.value.trim());
+  return params.toString();
+}
+
+async function translate(force = false) {
+  clearTimeout(debounce);
+  const input = currentInput();
+  if (!input) {
+    showEmpty();
+    return;
+  }
+  const query = queryString(input.fileName);
+  const fingerprint = [input.fingerprint, query];
+  if (!force && state.lastSent && state.lastSent[0] === fingerprint[0]
+      && state.lastSent[1] === fingerprint[1]) {
+    return;
+  }
+  state.lastSent = fingerprint;
+
+  if (state.controller) state.controller.abort();
+  const controller = new AbortController();
+  state.controller = controller;
+  const run = ++state.run;
+  const started = performance.now();
+
+  el.busyText.textContent = "Übersetze …";
+  el.busy.hidden = false;
+  const coldStart = setTimeout(() => {
+    el.busyText.innerHTML = "Der Übersetzungsdienst startet gerade (Kaltstart).<br>"
+      + "Das dauert beim ersten Aufruf einige Sekunden.";
+    setServerState("waking", "Dienst startet …");
+  }, COLD_START_HINT_MS);
+
+  log("DEBUG", `Sende ${input.fileName} an ${API || window.location.origin}/api/translate`, run);
+  try {
+    const response = await fetch(`${API}/api/translate?${query}`, {
+      method: "POST",
+      body: input.body,
+      headers: { "Content-Type": "application/octet-stream" },
+      signal: controller.signal,
+    });
+    const elapsed = Math.round(performance.now() - started);
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error(`Antwort des Dienstes ist kein JSON (HTTP ${response.status})`);
+    }
+    if (run !== state.run) return; // a newer request is under way
+    for (const e of data.log || []) log(e.level, e.message, run, e.ms);
+    log("DEBUG", `Antwort nach ${elapsed} ms (HTTP ${response.status}).`, run, elapsed);
+    setServerState("up", "Dienst bereit");
+    if (data.ok) {
+      showResult(data);
+    } else {
+      const firstError = (data.log || []).find((e) => e.level === "ERROR");
+      showFailure(data.error || (firstError && firstError.message)
+        || "Die Übersetzung ist fehlgeschlagen, siehe Protokoll.");
+    }
+  } catch (e) {
+    if (e.name === "AbortError") return;
+    if (run !== state.run) return;
+    state.lastSent = null;
+    const message = e instanceof TypeError
+      ? `Der Übersetzungsdienst ist nicht erreichbar (${API || window.location.origin}).`
+      : e.message;
+    log("ERROR", message, run);
+    setServerState("down", "Dienst nicht erreichbar");
+    showFailure(message);
+  } finally {
+    clearTimeout(coldStart);
+    if (run === state.run) el.busy.hidden = true;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * output
+ * ------------------------------------------------------------------------------------------- */
+
+const KEYWORDS = new Set([
+  "classdiagram", "objectdiagram", "class", "interface", "enum", "abstract", "association",
+  "composition", "package", "import", "extends", "implements", "public", "private", "protected",
+  "static", "final", "derived", "readonly", "ordered", "void",
+]);
+
+/** Minimal highlighter for CD4Code and OD4Development: comments, strings, stereotypes. */
+function highlight(code) {
+  const frag = document.createDocumentFragment();
+  const pattern = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*")|(<<|>>)|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)\b/g;
+  let last = 0;
+  let match;
+  const push = (text, cls) => {
+    if (!text) return;
+    if (!cls) {
+      frag.append(document.createTextNode(text));
+      return;
+    }
+    const span = document.createElement("span");
+    span.className = cls;
+    span.textContent = text;
+    frag.append(span);
+  };
+  while ((match = pattern.exec(code))) {
+    push(code.slice(last, match.index));
+    if (match[1]) push(match[1], "tok-cm");
+    else if (match[2]) push(match[2], "tok-str");
+    else if (match[3]) push(match[3], "tok-st");
+    else if (match[4]) push(match[4], "tok-num");
+    else push(match[5], KEYWORDS.has(match[5]) ? "tok-kw" : null);
+    last = pattern.lastIndex;
+  }
+  push(code.slice(last));
+  return frag;
+}
+
+function placeholder(pre, text) {
+  const span = document.createElement("span");
+  span.className = "placeholder";
+  span.textContent = text;
+  pre.replaceChildren(span);
+}
+
+function setBadge(badge, valid, what) {
+  if (valid === null || valid === undefined) {
+    badge.className = "badge neutral";
+    badge.textContent = "nicht validiert";
+  } else {
+    badge.className = valid ? "badge ok" : "badge err";
+    badge.textContent = valid ? `gültiges ${what}` : `ungültig`;
+  }
+  badge.hidden = false;
+}
+
+function setOutputButtons(kind, enabled) {
+  document.querySelector(`[data-copy="${kind}"]`).disabled = !enabled;
+  (kind === "cd" ? el.cdDownload : el.odDownload).disabled = !enabled;
+}
+
+function showResult(data) {
+  state.result = data;
+  el.cdOut.classList.remove("stale");
+  el.odOut.classList.remove("stale");
+  el.cdOut.replaceChildren(highlight(data.cd));
+  setBadge(el.cdBadge, data.cdValid, "CD4Code");
+  setOutputButtons("cd", true);
+  if (data.od) {
+    el.odOut.replaceChildren(highlight(data.od));
+    setBadge(el.odBadge, data.odValid, "OD4Development");
+    setOutputButtons("od", true);
+  } else {
+    placeholder(el.odOut, "Die AAS enthält keine Instanzwerte, daher gibt es kein Objektdiagramm.");
+    el.odBadge.hidden = true;
+    setOutputButtons("od", false);
+  }
+}
+
+function showFailure(message) {
+  state.result = null;
+  placeholder(el.cdOut, message);
+  placeholder(el.odOut, "");
+  el.cdBadge.hidden = true;
+  el.odBadge.hidden = true;
+  setOutputButtons("cd", false);
+  setOutputButtons("od", false);
+}
+
+function showEmpty() {
+  state.result = null;
+  state.lastSent = null;
+  placeholder(el.cdOut, "Die Übersetzung erscheint hier.");
+  placeholder(el.odOut, "Enthält die AAS Instanzwerte, erscheint hier das Objektdiagramm.");
+  el.cdBadge.hidden = true;
+  el.odBadge.hidden = true;
+  el.busy.hidden = true;
+  setOutputButtons("cd", false);
+  setOutputButtons("od", false);
+}
+
+function markStale() {
+  if (state.result) {
+    el.cdOut.classList.add("stale");
+    el.odOut.classList.add("stale");
+  }
+}
+
+function download(kind) {
+  if (!state.result) return;
+  const text = kind === "cd" ? state.result.cd : state.result.od;
+  const name = `${state.result.diagramName || "Model"}.${kind}`;
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  log("DEBUG", `${name} heruntergeladen.`);
+}
+
+el.cdDownload.addEventListener("click", () => download("cd"));
+el.odDownload.addEventListener("click", () => download("od"));
+
+for (const button of document.querySelectorAll("[data-copy]")) {
+  button.addEventListener("click", async () => {
+    if (!state.result) return;
+    const kind = button.dataset.copy;
+    try {
+      await navigator.clipboard.writeText(kind === "cd" ? state.result.cd : state.result.od);
+      const old = button.textContent;
+      button.textContent = "✓";
+      setTimeout(() => (button.textContent = old), 1200);
+    } catch (e) {
+      log("WARN", `Kopieren nicht möglich: ${e.message}`);
+    }
+  });
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * service state: the health check also wakes a sleeping Cloud Run instance early
+ * ------------------------------------------------------------------------------------------- */
+
+function setServerState(kind, text) {
+  el.serverState.className = `server-state ${kind}`;
+  el.serverStateText.textContent = text;
+}
+
+async function checkHealth() {
+  const started = performance.now();
+  const slow = setTimeout(() => setServerState("waking", "Dienst startet …"), 1500);
+  try {
+    const response = await fetch(`${API}/api/health`, { cache: "no-store" });
+    const data = await response.json();
+    setServerState("up", "Dienst bereit");
+    el.versionInfo.textContent = data.aas2cd ? `${data.aas2cd}` : "";
+    log("DEBUG", `Dienst erreichbar (aas2cd ${data.aas2cd}), Antwort nach `
+      + `${Math.round(performance.now() - started)} ms.`, 0);
+  } catch (e) {
+    setServerState("down", "Dienst nicht erreichbar");
+    log("WARN", `Der Übersetzungsdienst ist nicht erreichbar (${API || window.location.origin}).`, 0);
+  } finally {
+    clearTimeout(slow);
+  }
+}
+
+updateCounter();
+showEmpty();
+renderLog();
+checkHealth();

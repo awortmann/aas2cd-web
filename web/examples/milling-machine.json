@@ -1,0 +1,115 @@
+{
+  "assetAdministrationShells": [
+    {
+      "modelType": "AssetAdministrationShell",
+      "idShort": "MillingMachine",
+      "id": "urn:example:aas:milling-machine",
+      "assetInformation": { "assetKind": "Instance", "globalAssetId": "urn:example:asset:milling-machine" },
+      "submodels": [
+        { "type": "ModelReference", "keys": [ { "type": "Submodel", "value": "urn:example:sm:axes" } ] },
+        { "type": "ModelReference", "keys": [ { "type": "Submodel", "value": "urn:example:sm:operation" } ] }
+      ]
+    },
+    {
+      "modelType": "AssetAdministrationShell",
+      "idShort": "Spindle",
+      "id": "urn:example:aas:spindle",
+      "assetInformation": { "assetKind": "Instance", "globalAssetId": "urn:example:asset:spindle" },
+      "submodels": [
+        { "type": "ModelReference", "keys": [ { "type": "Submodel", "value": "urn:example:sm:missing" } ] }
+      ]
+    }
+  ],
+  "submodels": [
+    {
+      "modelType": "Submodel",
+      "idShort": "Axes",
+      "id": "urn:example:sm:axes",
+      "kind": "Instance",
+      "semanticId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "urn:example:semantics:Axes" } ] },
+      "submodelElements": [
+        {
+          "modelType": "SubmodelElementList",
+          "idShort": "Axes",
+          "orderRelevant": true,
+          "typeValueListElement": "SubmodelElementCollection",
+          "semanticIdListElement": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "urn:example:semantics:Axis" } ] },
+          "value": [
+            {
+              "modelType": "SubmodelElementCollection",
+              "semanticId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "urn:example:semantics:Axis" } ] },
+              "value": [
+                { "modelType": "Property", "idShort": "Name", "valueType": "xs:string", "value": "X" },
+                { "modelType": "Property", "idShort": "Position", "valueType": "xs:double", "value": "12.5" },
+                { "modelType": "Range", "idShort": "Travel", "valueType": "xs:double", "min": "0", "max": "600" }
+              ]
+            },
+            {
+              "modelType": "SubmodelElementCollection",
+              "semanticId": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "urn:example:semantics:Axis" } ] },
+              "value": [
+                { "modelType": "Property", "idShort": "Name", "valueType": "xs:string", "value": "Y" },
+                { "modelType": "Property", "idShort": "Position", "valueType": "xs:double", "value": "3.0" },
+                { "modelType": "Property", "idShort": "Homed", "valueType": "xs:boolean", "value": "true" }
+              ]
+            }
+          ]
+        },
+        {
+          "modelType": "SubmodelElementList",
+          "idShort": "AlarmCodes",
+          "typeValueListElement": "Property",
+          "valueTypeListElement": "xs:int",
+          "value": []
+        },
+        {
+          "modelType": "Entity",
+          "idShort": "Controller",
+          "entityType": "SelfManagedEntity",
+          "globalAssetId": "urn:example:asset:twincat-ipc",
+          "statements": [
+            { "modelType": "Property", "idShort": "CycleTime", "valueType": "xs:duration", "value": "PT0.001S" },
+            { "modelType": "Blob", "idShort": "Configuration", "contentType": "application/xml" }
+          ]
+        }
+      ]
+    },
+    {
+      "modelType": "Submodel",
+      "idShort": "Operation",
+      "id": "urn:example:sm:operation",
+      "kind": "Instance",
+      "submodelElements": [
+        { "modelType": "MultiLanguageProperty", "idShort": "State", "value": [ { "language": "en", "text": "running" }, { "language": "de", "text": "läuft" } ] },
+        {
+          "modelType": "ReferenceElement",
+          "idShort": "ActiveAxis",
+          "value": { "type": "ModelReference", "keys": [
+            { "type": "Submodel", "value": "urn:example:sm:axes" },
+            { "type": "SubmodelElementList", "value": "Axes" },
+            { "type": "SubmodelElementCollection", "value": "0" } ] }
+        },
+        {
+          "modelType": "ReferenceElement",
+          "idShort": "Manual",
+          "value": { "type": "ExternalReference", "keys": [ { "type": "GlobalReference", "value": "https://example.org/manual.pdf" } ] }
+        },
+        {
+          "modelType": "RelationshipElement",
+          "idShort": "ControlledBy",
+          "first": { "type": "ModelReference", "keys": [ { "type": "Submodel", "value": "urn:example:sm:axes" } ] },
+          "second": { "type": "ModelReference", "keys": [
+            { "type": "Submodel", "value": "urn:example:sm:axes" },
+            { "type": "Entity", "value": "Controller" } ] }
+        },
+        {
+          "modelType": "Operation",
+          "idShort": "StartProgram",
+          "inputVariables": [ { "value": { "modelType": "Property", "idShort": "Program", "valueType": "xs:string" } } ],
+          "outputVariables": [ { "value": { "modelType": "Property", "idShort": "Accepted", "valueType": "xs:boolean" } } ]
+        },
+        { "modelType": "Property", "idShort": "class", "valueType": "xs:string", "value": "keyword clash" }
+      ]
+    }
+  ]
+}
