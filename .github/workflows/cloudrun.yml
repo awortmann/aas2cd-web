@@ -23,6 +23,8 @@ concurrency:
 
 jobs:
   deploy:
+    # skipped (not failed) until the variables above are set; deploy with scripts/deploy-cloudrun.sh
+    if: vars.GCP_PROJECT_ID != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
