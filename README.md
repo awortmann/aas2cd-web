@@ -7,7 +7,7 @@ herunterladen. Darunter steht das Protokoll der Übersetzung, filterbar nach DEB
 und ERROR.
 
 - **Eingabe:** JSON oder XML direkt ins Textfeld, oder eine `.json`-, `.xml`- bzw. `.aasx`-Datei
-  öffnen bzw. hineinziehen. Beim Tippen wird nach einer kurzen Pause automatisch übersetzt;
+  öffnen bzw. hineinziehen. Das Eingabefeld hat Zeilennummern. Beim Tippen wird nach einer kurzen Pause automatisch übersetzt;
   `Strg`/`⌘` + `Enter` übersetzt sofort.
 - **Optionen:** Diagrammname, Paket und die Schalter der aas2cd-Kommandozeile
   (`--no-shells`, `--no-semantic-ids`, `--no-merge`, `--no-documentation`, `--merge-instances`,

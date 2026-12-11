@@ -202,7 +202,25 @@ function formatBytes(n) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/** Line numbers beside the input; rebuilt only when the number of lines changes. */
+let inputLines = 1;
+function updateGutter() {
+  const gutter = $("inputGutter");
+  let lines = 1;
+  const text = el.input.value;
+  for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) lines++;
+  if (lines !== inputLines) {
+    inputLines = lines;
+    gutter.textContent = Array.from({ length: lines }, (_, i) => i + 1).join("\n");
+  }
+  gutter.scrollTop = el.input.scrollTop;
+}
+el.input.addEventListener("scroll", () => {
+  $("inputGutter").scrollTop = el.input.scrollTop;
+});
+
 function updateCounter() {
+  updateGutter();
   if (state.binary) {
     el.counter.textContent = formatBytes(state.binary.bytes.byteLength);
   } else {

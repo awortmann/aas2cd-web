@@ -198,20 +198,36 @@ button.primary:hover:not(:disabled) { background: var(--blue-hover); }
 .badge.neutral { background: var(--band); border-color: var(--line); color: var(--muted); }
 
 /* ---------- source editor ---------- */
-.editor-wrap { flex: 1; position: relative; display: flex; }
+.editor-wrap { flex: 1; position: relative; display: flex; --input-gutter: 64px; }
 textarea#aasInput {
   flex: 1;
   border: none;
   resize: none;
   outline: none;
   padding: 16px;
-  font: 13px/1.5 var(--mono);
+  font: 13px/20px var(--mono);  /* fixed line height: the line numbers beside it must match */
+  margin-left: var(--input-gutter);
   color: var(--text);
   background: transparent;
   min-height: 380px;
   white-space: pre;
   overflow: auto;
   tab-size: 2;
+}
+/* line numbers of the input: beside the text field (absolute, so a long file does not stretch
+ * the box), scrolled along with it by app.js */
+.input-gutter {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  width: var(--input-gutter);
+  padding: 16px 8px 40px 0; /* bottom: room so it can scroll as far as the text field */
+  background: #f7f7f7;
+  border-right: 1px solid var(--line);
+  font: 13px/20px var(--mono);
+  color: var(--faint);
+  text-align: right;
+  white-space: pre;
+  overflow: hidden;
+  user-select: none;
 }
 textarea#aasInput::placeholder { font: 17px/1.5 Arial, Helvetica, sans-serif; color: var(--faint); white-space: pre-line; }
 
