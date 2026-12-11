@@ -116,7 +116,8 @@ public final class Server {
       } else {
         sendError(exchange, 404, "Nicht gefunden");
       }
-    } catch (RuntimeException e) {
+    } catch (RuntimeException | LinkageError e) {
+      // LinkageError: e.g. a class that cannot be loaded; answer instead of dropping the request
       e.printStackTrace();
       sendError(exchange, 500, "Interner Fehler: " + e);
     }

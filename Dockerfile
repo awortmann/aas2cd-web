@@ -14,7 +14,8 @@ ARG AAS2CD_SHA256
 WORKDIR /build
 ADD https://github.com/awortmann/aas2cd/releases/download/v${AAS2CD_VERSION}/aas2cd-${AAS2CD_VERSION}.jar \
     lib/aas2cd.jar
-RUN echo "${AAS2CD_SHA256}  lib/aas2cd.jar" | sha256sum -c -
+# ADD stores downloads with mode 600; the service runs as an unprivileged user and must read it.
+RUN echo "${AAS2CD_SHA256}  lib/aas2cd.jar" | sha256sum -c - && chmod 644 lib/aas2cd.jar
 COPY server/src src
 RUN javac --release 21 -cp lib/aas2cd.jar -d classes $(find src -name '*.java') \
  && jar --create --file lib/aas2cd-web.jar -C classes .
