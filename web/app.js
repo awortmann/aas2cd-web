@@ -37,6 +37,13 @@ const EXAMPLES = [
     url: "https://dt.r-stahl.com/de-DE/10003506595/3540D",
   },
   {
+    file: "examples/ruhrgetriebe-messe-demo.xml",
+    label: "RUHRGETRIEBE Messe-Demo (XML, Instanz)",
+    source: "RUHRGETRIEBE AAS-Viewer-Demo: XML-Datei aus der AASX-Demodatei, unverändert "
+      + "(fiktive Produktdaten)",
+    url: "https://www.ruhrgetriebe.de/en/product-overview/aas-viewer-demo/",
+  },
+  {
     file: "examples/wago-221-412.json",
     label: "WAGO 221-412 Verbindungsklemme",
     source: "WAGO AAS Viewer, Verwaltungsschale https://wago.com/ids/aas/221-412 mit ihren "

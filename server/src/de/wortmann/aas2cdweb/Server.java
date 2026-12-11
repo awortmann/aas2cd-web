@@ -45,7 +45,8 @@ public final class Server {
   private static final Map<String, String> TYPES = Map.of(
       "html", "text/html; charset=utf-8", "css", "text/css; charset=utf-8",
       "js", "text/javascript; charset=utf-8", "json", "application/json; charset=utf-8",
-      "svg", "image/svg+xml", "png", "image/png", "ico", "image/x-icon");
+      "xml", "application/xml; charset=utf-8", "svg", "image/svg+xml", "png", "image/png",
+      "ico", "image/x-icon");
 
   private final TranslationService service = new TranslationService();
   private final String[] allowedOrigins;
