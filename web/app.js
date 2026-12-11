@@ -202,12 +202,15 @@ function formatBytes(n) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** Line numbers beside the input; rebuilt only when the number of lines changes. */
-let inputLines = 1;
+/**
+ * Line numbers beside the input; rebuilt only when the number of lines changes. An empty field
+ * shows none, so that only the placeholder text is there.
+ */
+let inputLines = 0;
 function updateGutter() {
   const gutter = $("inputGutter");
-  let lines = 1;
   const text = el.input.value;
+  let lines = text ? 1 : 0;
   for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) lines++;
   if (lines !== inputLines) {
     inputLines = lines;

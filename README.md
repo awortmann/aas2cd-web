@@ -149,12 +149,19 @@ aber völlig.
    `AAS2CD_API_URL` auf die Adresse des Cloud-Run-Dienstes setzen.
 3. Den Workflow *Pages* starten (oder etwas unter `web/` ändern und pushen).
 
-Der Workflow schreibt die Adresse in `web/config.js` und veröffentlicht den Ordner `web/`.
+Der Workflow schreibt die Adresse in `web/config.js` und veröffentlicht den Ordner `web/`. Dazu
+legt er das Handbuch der aas2cd-Version aus dem `Dockerfile` unter `web/handbuch/` ab; die Seite
+verlinkt es als <https://awortmann.github.io/aas2cd-web/handbuch/>. Das Handbuch kommt aus dem
+aas2cd-Release (`aas2cd-<version>-handbuch.html`, Prüfsumme wird geprüft); Releases vor 0.3.0
+haben keins, dann nimmt der Workflow `docs/handbuch/index.html` am Tag der Version. Ändert sich
+das `Dockerfile`, baut der Workflow die Seite neu. Lokal (`scripts/dev.sh`) fehlt das Handbuch;
+der Link führt dort ins Leere.
 
 ## aas2cd aktualisieren
 
 Im `Dockerfile` `AAS2CD_VERSION` und `AAS2CD_SHA256` auf das neue Release setzen (die Prüfsumme
-steht als `.sha256`-Datei am Release). `scripts/dev.sh` liest beide Werte von dort.
+steht als `.sha256`-Datei am Release). `scripts/dev.sh` liest beide Werte von dort. Mit dem
+Push veröffentlicht der Workflow *Pages* auch das Handbuch der neuen Version.
 
 ## Beispiele
 

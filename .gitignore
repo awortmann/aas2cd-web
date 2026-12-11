@@ -2,3 +2,5 @@ build/
 .DS_Store
 .idea/
 *.iml
+# filled by the Pages workflow
+web/handbuch/

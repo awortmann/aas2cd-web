@@ -1,4 +1,5 @@
-# Publishes the web page (folder web/) on GitHub Pages. The address of the translation service
+# Publishes the web page (folder web/) and the handbook of the aas2cd version in the Dockerfile
+# (under handbuch/) on GitHub Pages. The address of the translation service
 # comes from the repository variable AAS2CD_API_URL (Settings → Secrets and variables → Actions
 # → Variables), e.g. https://aas2cd-web-xxxxxxxx-ew.a.run.app
 name: Pages
@@ -6,7 +7,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ['web/**', '.github/workflows/pages.yml']
+    paths: ['web/**', 'Dockerfile', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -37,6 +38,36 @@ jobs:
           fi
           printf 'window.AAS2CD_CONFIG = {\n  apiUrl: "%s"\n};\n' "$API_URL" > web/config.js
           cat web/config.js
+
+      # GitHub Pages lets browsers keep files for 10 minutes; a version per commit makes them load
+      # the stylesheet and scripts that belong to the new page at once
+      - name: Version the stylesheet and scripts
+        run: |
+          V="${GITHUB_SHA::7}"
+          sed -i -e "s#href=\"style.css\"#href=\"style.css?v=$V\"#" \
+                 -e "s#src=\"config.js\"#src=\"config.js?v=$V\"#" \
+                 -e "s#src=\"app.js\"#src=\"app.js?v=$V\"#" web/index.html
+          grep -n "?v=$V" web/index.html
+          test "$(grep -c "?v=$V" web/index.html)" -eq 3
+
+      # the handbook of the aas2cd version the service runs, built by the aas2cd release; releases
+      # before 0.3.0 carry no handbook, then it is the generated file at the release tag
+      - name: Handbook of the aas2cd version
+        run: |
+          V="$(sed -n 's/^ARG AAS2CD_VERSION=//p' Dockerfile)"
+          BASE="https://github.com/awortmann/aas2cd/releases/download/v$V"
+          mkdir -p web/handbuch
+          cd "$RUNNER_TEMP"
+          if curl -fsL -o handbuch.html "$BASE/aas2cd-$V-handbuch.html"; then
+            curl -fsSL -o handbuch.html.sha256 "$BASE/aas2cd-$V-handbuch.html.sha256"
+            test "$(cut -d' ' -f1 handbuch.html.sha256)" = "$(sha256sum handbuch.html | cut -d' ' -f1)"
+          else
+            echo "::warning::aas2cd $V has no handbook in its release; using the file at tag v$V"
+            curl -fsSL -o handbuch.html \
+              "https://raw.githubusercontent.com/awortmann/aas2cd/v$V/docs/handbuch/index.html"
+          fi
+          grep -q "<title>" handbuch.html
+          mv handbuch.html "$GITHUB_WORKSPACE/web/handbuch/index.html"
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
