@@ -13,13 +13,23 @@ final class RequestLog {
   enum Level { DEBUG, INFO, WARN, ERROR }
 
   /**
+   * The line of a diagram an entry is about.
+   *
+   * @param diagram {@code cd} or {@code od}
+   * @param line line in the diagram text, from 1
+   * @param column column as MontiCore reports it (the number in its message); -1 if unknown
+   */
+  record Location(String diagram, int line, int column) {}
+
+  /**
    * One log entry.
    *
    * @param millis milliseconds since the request started
    * @param level severity
    * @param message the message
+   * @param location the diagram line it is about; null if none
    */
-  record Entry(long millis, Level level, String message) {}
+  record Entry(long millis, Level level, String message, Location location) {}
 
   private final long start = System.nanoTime();
   private final List<Entry> entries = new ArrayList<>();
@@ -30,7 +40,11 @@ final class RequestLog {
   }
 
   void add(Level level, String message) {
-    entries.add(new Entry(elapsed(), level, message));
+    add(level, message, null);
+  }
+
+  void add(Level level, String message, Location location) {
+    entries.add(new Entry(elapsed(), level, message, location));
   }
 
   void debug(String message) {

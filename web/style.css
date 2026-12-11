@@ -261,21 +261,69 @@ textarea#aasInput::placeholder { font: 17px/1.5 Arial, Helvetica, sans-serif; co
 
 /* ---------- results ---------- */
 .result { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-pre.output {
+/* diagram text: line numbers in a gutter that stays put when scrolling sideways; a line that a
+ * log entry is about gets a red marker at the edge and a red background */
+.output {
   flex: 1;
-  margin: 0;
-  padding: 14px 16px;
-  font: 12.5px/1.5 var(--mono);
-  color: var(--text);
   overflow: auto;
   max-height: 420px;
   min-height: 200px;
+  --code-line: 19px;   /* CODE_LINE_PX in app.js */
+  --code-top: 14px;    /* CODE_TOP_PX in app.js */
+}
+.output[hidden] { display: none; }
+.output > .placeholder {
+  display: block; padding: 14px 16px;
+  font: 16px/1.5 Arial, Helvetica, sans-serif; color: var(--faint);
+}
+.output.stale { opacity: 0.45; }
+.code-wrap {
+  position: relative;
+  display: flex;
+  min-width: max-content;
+  padding: var(--code-top) 0;
+}
+.gutter {
+  position: sticky; left: 0; z-index: 2;
+  flex: none;
+  min-width: 3.4em;
+  background: #f7f7f7;
+  border-right: 1px solid var(--line);
+  font: 12.5px/var(--code-line) var(--mono);
+  color: var(--faint);
+  text-align: right;
+  user-select: none;
+}
+.gutter span { display: block; padding: 0 8px 0 12px; }
+.gutter span.marked {
+  color: var(--err); font-weight: bold;
+  background: var(--err-bg);
+  box-shadow: inset 4px 0 0 var(--err);
+  cursor: help;
+}
+pre.code {
+  position: relative; z-index: 1;
+  margin: 0;
+  padding: 0 16px;
+  font: 12.5px/var(--code-line) var(--mono);
+  color: var(--text);
   white-space: pre;
 }
-pre.output .placeholder { font: 16px/1.5 Arial, Helvetica, sans-serif; color: var(--faint); white-space: normal; }
-pre.output.stale { opacity: 0.45; }
+.mark {
+  position: absolute; left: 0; right: 0; z-index: 0;
+  height: var(--code-line);
+  background: var(--err-bg);
+}
+.gutter span.flash, .mark.flash { animation: flash 1.6s ease-out; }
+@keyframes flash { 0%, 30% { background: #f0b4b4; } }
 
-pre.output[hidden] { display: none; }
+/* "→ OD, Zeile 31" behind a log message */
+.line-link, .line-ref { font: inherit; white-space: nowrap; }
+.line-link {
+  border: none; background: none; padding: 0;
+  color: var(--blue); text-decoration: underline; cursor: pointer;
+}
+.line-ref { color: var(--faint); }
 
 /* text / graphic switch and the detail switch: joined square buttons, the active one filled */
 .segmented { display: inline-flex; flex: none; margin-left: auto; }

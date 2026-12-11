@@ -186,8 +186,14 @@ public final class Server {
     body.put("cdSvg", result.graphics().cd()).put("odSvg", result.graphics().od());
     ArrayNode log = body.putArray("log");
     for (RequestLog.Entry e : result.log()) {
-      log.addObject().put("ms", e.millis()).put("level", e.level().name())
+      ObjectNode entry = log.addObject().put("ms", e.millis()).put("level", e.level().name())
           .put("message", e.message());
+      if (e.location() != null) {
+        entry.put("diagram", e.location().diagram()).put("line", e.location().line());
+        if (e.location().column() >= 0) {
+          entry.put("column", e.location().column());
+        }
+      }
     }
     System.out.println("translate " + request.fileName() + " (" + content.length + " B): "
         + (result.ok() ? "ok" : "failed") + " in "

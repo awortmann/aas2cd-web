@@ -27,7 +27,12 @@ und ERROR.
   Grafik nie weg.
 - **Protokoll:** die Übersetzungshinweise, die die Kommandozeile auf stderr schreibt (WARN), die
   Befunde der MontiCore-Validierung (WARN/ERROR), Kennzahlen (INFO) und Laufzeiten, Optionen und
-  Versionen (DEBUG). Die Seite startet immer mit INFO. Die angezeigten Einträge lassen
+  Versionen (DEBUG). Die Seite startet immer mit INFO. Meldungen zu einer bestimmten Zeile
+  enden mit einem Link wie „→ OD, Zeile 31“: Er schaltet auf die Textansicht und springt zur
+  Zeile. Die Textansicht hat Zeilennummern; Zeilen mit einer Warnung oder einem Fehler tragen
+  einen roten Marker am Rand und sind rot hinterlegt, der Tooltip zeigt die Meldung.
+  MontiCore-Befunde bringen ihre Zeile mit; Hinweise von aas2cd werden über den Objekt- bzw.
+  Klassennamen der Zeile zugeordnet, sofern er eindeutig ist. Die angezeigten Einträge lassen
   sich als Textdatei `aas2cd-protokoll-<Datum>-<Uhrzeit>.txt` herunterladen.
 
 ## Aufbau
@@ -46,7 +51,7 @@ und bindet das ausführbare Jar eines GitHub-Releases ein; Jackson kommt aus die
 
 | Endpunkt | Bedeutung |
 |---|---|
-| `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `validate` (jeweils `true`/`false`), `graphics` (`none`, `compact` oder `detailed`, Standard `none`). Antwort: JSON mit `ok`, `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `cdSvg`, `odSvg` (SVG oder `null`), `log` (Einträge mit `ms`, `level`, `message`). Kommt eine zweite Übersetzung desselben Clients vor Ablauf der Sperre, antwortet der Dienst mit `429`, `Retry-After` und `retryAfterMs` |
+| `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `validate` (jeweils `true`/`false`), `graphics` (`none`, `compact` oder `detailed`, Standard `none`). Antwort: JSON mit `ok`, `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `cdSvg`, `odSvg` (SVG oder `null`), `log` (Einträge mit `ms`, `level`, `message`, bei Bezug auf eine Diagrammzeile zusätzlich `diagram` (`cd` oder `od`), `line` und, von MontiCore, `column`). Kommt eine zweite Übersetzung desselben Clients vor Ablauf der Sperre, antwortet der Dienst mit `429`, `Retry-After` und `retryAfterMs` |
 | `GET /api/health` | `{"status":"ok","aas2cd":"0.2.0","rateLimitSeconds":10}` |
 
 ```bash

@@ -139,7 +139,8 @@ final class TranslationService {
     String cdText = CdPrinter.print(cd);
     log.info("Klassendiagramm erzeugt: " + cd.classes().size() + " Klassen, " + cd.enums().size()
         + " Enums, " + cd.associations().size() + " Assoziationen");
-    cd.warnings.forEach(w -> log.warn("Hinweis: " + w));
+    cd.warnings.forEach(w -> log.add(RequestLog.Level.WARN, "Hinweis: " + w,
+        DiagramLines.ofClassDiagramHint(cdText, w)));
 
     Optional<OdModel> od = translation.objectDiagram();
     String odText = null;
@@ -147,7 +148,9 @@ final class TranslationService {
       odText = OdPrinter.print(od.get(), cd.sources);
       log.info("Objektdiagramm erzeugt: " + od.get().objects.size() + " Objekte, "
           + od.get().links.size() + " Links");
-      od.get().warnings.forEach(w -> log.warn("Hinweis zum Objektdiagramm: " + w));
+      String printedOd = odText;
+      od.get().warnings.forEach(w -> log.add(RequestLog.Level.WARN,
+          "Hinweis zum Objektdiagramm: " + w, DiagramLines.ofObjectDiagramHint(printedOd, w)));
     } else {
       log.info("Die AAS enthält keine Instanzwerte, daher kein Objektdiagramm.");
     }
@@ -217,7 +220,7 @@ final class TranslationService {
       } else {
         cdResult = CdValidator.validate(cdText);
       }
-      report(log, "Klassendiagramm", cdResult.findings());
+      report(log, "Klassendiagramm", "cd", cdResult.findings());
       boolean cdValid = cdResult.isValid();
       log.add(cdValid ? RequestLog.Level.INFO : RequestLog.Level.ERROR, cdValid
           ? "Klassendiagramm ist gültiges CD4Code (MontiCore-Parser und CoCos)."
@@ -228,7 +231,7 @@ final class TranslationService {
       if (od.isPresent()) {
         t = log.elapsed();
         OdValidator.Result odResult = OdValidator.validate(odText, folder);
-        report(log, "Objektdiagramm", odResult.findings());
+        report(log, "Objektdiagramm", "od", odResult.findings());
         odValid = odResult.isValid();
         log.add(odValid ? RequestLog.Level.INFO : RequestLog.Level.ERROR, odValid
             ? "Objektdiagramm ist gültiges OD4Development."
@@ -245,9 +248,15 @@ final class TranslationService {
     }
   }
 
-  private static void report(RequestLog log, String what, List<Finding> findings) {
+  /** MontiCore findings, with the line and column MontiCore reports in the diagram text. */
+  private static void report(RequestLog log, String what, String diagram, List<Finding> findings) {
     for (Finding f : findings) {
-      log.add(f.isError() ? RequestLog.Level.ERROR : RequestLog.Level.WARN, what + ": " + f);
+      RequestLog.Location location = f.getSourcePosition()
+          .filter(p -> p.getLine() > 0)
+          .map(p -> new RequestLog.Location(diagram, p.getLine(), p.getColumn()))
+          .orElse(null);
+      log.add(f.isError() ? RequestLog.Level.ERROR : RequestLog.Level.WARN, what + ": " + f,
+          location);
     }
   }
 

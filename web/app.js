@@ -94,8 +94,9 @@ const state = {
 
 const logEntries = []; // { run, ms, level, message, source: "server" | "client" }
 
-function log(level, message, run = state.run, ms = null) {
-  logEntries.push({ run, ms, level, message });
+/** location: { diagram: "cd" | "od", line } of the diagram line an entry is about, or null */
+function log(level, message, run = state.run, ms = null, location = null) {
+  logEntries.push({ run, ms, level, message, location });
   trimLog();
   renderLog();
 }
@@ -128,6 +129,7 @@ function renderLog() {
     const msg = document.createElement("span");
     msg.className = "msg";
     msg.textContent = e.message;
+    if (e.location) msg.append(" ", lineLink(e));
     li.append(t, lvl, msg);
     frag.append(li);
   }
@@ -175,7 +177,9 @@ function logAsText() {
     }
     const ms = e.ms == null ? "" : `${e.ms} ms`;
     const [first, ...rest] = String(e.message).split("\n");
-    lines.push(`${ms.padStart(9)}  ${e.level.padEnd(5)}  ${first}`);
+    const where = e.location ? `  [${e.location.diagram.toUpperCase()}, Zeile ${e.location.line}]`
+      : "";
+    lines.push(`${ms.padStart(9)}  ${e.level.padEnd(5)}  ${first}${where}`);
     for (const line of rest) lines.push(`${"".padStart(18)}${line}`);
   }
   const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-`
@@ -472,7 +476,10 @@ async function translate(force = false) {
       updateCooldown();
       return;
     }
-    for (const e of data.log || []) log(e.level, e.message, run, e.ms);
+    for (const e of data.log || []) {
+      log(e.level, e.message, run, e.ms, e.diagram && e.line ? { diagram: e.diagram, line: e.line }
+        : null);
+    }
     log("DEBUG", `Antwort nach ${elapsed} ms (HTTP ${response.status}).`, run, elapsed);
     setServerState("up", "Dienst bereit");
     if (data.ok) {
@@ -612,12 +619,12 @@ function showResult(data) {
   state.result = data;
   el.cdOut.classList.remove("stale");
   el.odOut.classList.remove("stale");
-  el.cdOut.replaceChildren(highlight(data.cd));
+  renderCode(el.cdOut, data.cd, marksOf(data.log, "cd"));
   setBadge(el.cdBadge, data.cdValid, "CD4Code");
   setOutputButtons("cd", true);
   showGraphic("cd", data.cdSvg);
   if (data.od) {
-    el.odOut.replaceChildren(highlight(data.od));
+    renderCode(el.odOut, data.od, marksOf(data.log, "od"));
     setBadge(el.odBadge, data.odValid, "OD4Development");
     setOutputButtons("od", true);
     showGraphic("od", data.odSvg);
@@ -628,6 +635,7 @@ function showResult(data) {
     el.odBadge.hidden = true;
     setOutputButtons("od", false);
   }
+  renderLog();
 }
 
 function showFailure(message) {
@@ -662,6 +670,86 @@ function markStale() {
       node.classList.add("stale");
     }
   }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * diagram text with line numbers; lines that log entries are about are marked red
+ * ------------------------------------------------------------------------------------------- */
+
+const CODE_LINE_PX = 19;   // line height of the diagram text, as in style.css
+const CODE_TOP_PX = 14;    // padding above the first line, as in style.css
+
+/** Line number → messages, for the entries of the latest translation about this diagram. */
+function marksOf(entries, diagram) {
+  const marks = new Map();
+  for (const e of entries || []) {
+    if (e.diagram !== diagram || !e.line) continue;
+    if (!marks.has(e.line)) marks.set(e.line, []);
+    marks.get(e.line).push(`${e.level}: ${e.message}`);
+  }
+  return marks;
+}
+
+function renderCode(container, text, marks) {
+  const lines = text.endsWith("\n") ? text.slice(0, -1).split("\n") : text.split("\n");
+  const wrap = document.createElement("div");
+  wrap.className = "code-wrap";
+  const gutter = document.createElement("div");
+  gutter.className = "gutter";
+  gutter.setAttribute("aria-hidden", "true");
+  for (let i = 1; i <= lines.length; i++) {
+    const no = document.createElement("span");
+    no.textContent = String(i);
+    if (marks.has(i)) {
+      no.className = "marked";
+      no.title = marks.get(i).join("\n");
+      const mark = document.createElement("div");
+      mark.className = "mark";
+      mark.dataset.line = String(i);
+      mark.style.top = `${CODE_TOP_PX + (i - 1) * CODE_LINE_PX}px`;
+      mark.title = no.title;
+      wrap.append(mark);
+    }
+    gutter.append(no);
+  }
+  const code = document.createElement("pre");
+  code.className = "code";
+  code.append(highlight(text));
+  wrap.append(gutter, code);
+  container.replaceChildren(wrap);
+}
+
+/** Shows the diagram text and scrolls to the line, which lights up briefly. */
+function goToLine(diagram, line) {
+  setView(diagram, "text");
+  const container = diagram === "cd" ? el.cdOut : el.odOut;
+  container.scrollTop = Math.max(0, CODE_TOP_PX + (line - 1) * CODE_LINE_PX
+    - container.clientHeight / 3);
+  const targets = [container.querySelector(`.gutter span:nth-child(${line})`),
+    container.querySelector(`.mark[data-line="${line}"]`)].filter(Boolean);
+  for (const t of targets) {
+    t.classList.remove("flash");
+    void t.offsetWidth; // restart the animation
+    t.classList.add("flash");
+  }
+}
+
+/** "→ OD, Zeile 31": a link for entries of the shown result, plain text for older runs. */
+function lineLink(e) {
+  const label = `→ ${e.location.diagram.toUpperCase()}, Zeile ${e.location.line}`;
+  if (e.run !== state.run || !state.result) {
+    const span = document.createElement("span");
+    span.className = "line-ref";
+    span.textContent = label;
+    return span;
+  }
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "line-link";
+  button.textContent = label;
+  button.title = "In der Textansicht zeigen";
+  button.addEventListener("click", () => goToLine(e.location.diagram, e.location.line));
+  return button;
 }
 
 /* ---------------------------------------------------------------------------------------------
