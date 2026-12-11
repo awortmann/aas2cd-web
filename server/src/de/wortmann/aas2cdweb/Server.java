@@ -102,30 +102,39 @@ public final class Server {
   }
 
   private void handle(HttpExchange exchange) throws IOException {
+    // the catch must run before try-with-resources closes the exchange, or the answer is lost
     try (exchange) {
-      cors(exchange);
-      String method = exchange.getRequestMethod();
-      String path = exchange.getRequestURI().getPath();
-      if ("OPTIONS".equals(method)) {
-        exchange.sendResponseHeaders(204, -1);
-      } else if ("/api/translate".equals(path) && "POST".equals(method)) {
-        translate(exchange);
-      } else if ("/api/health".equals(path) && "GET".equals(method)) {
-        ObjectNode body = JSON.createObjectNode().put("status", "ok")
-            .put("aas2cd", TranslationService.VERSION)
-            .put("rateLimitSeconds", rateLimiter.windowMillis() / 1000);
-        sendJson(exchange, 200, body);
-      } else if (path.startsWith("/api/")) {
-        sendError(exchange, 404, "Unbekannter Endpunkt " + method + " " + path);
-      } else if (webRoot != null && "GET".equals(method)) {
-        serveStatic(exchange, path);
-      } else {
-        sendError(exchange, 404, "Nicht gefunden");
+      try {
+        cors(exchange);
+        String method = exchange.getRequestMethod();
+        String path = exchange.getRequestURI().getPath();
+        if ("OPTIONS".equals(method)) {
+          exchange.sendResponseHeaders(204, -1);
+        } else if ("/api/translate".equals(path) && "POST".equals(method)) {
+          translate(exchange);
+        } else if ("/api/health".equals(path) && "GET".equals(method)) {
+          ObjectNode body = JSON.createObjectNode().put("status", "ok")
+              .put("aas2cd", TranslationService.VERSION)
+              .put("rateLimitSeconds", rateLimiter.windowMillis() / 1000);
+          sendJson(exchange, 200, body);
+        } else if (path.startsWith("/api/")) {
+          sendError(exchange, 404, "Unbekannter Endpunkt " + method + " " + path);
+        } else if (webRoot != null && "GET".equals(method)) {
+          serveStatic(exchange, path);
+        } else {
+          sendError(exchange, 404, "Nicht gefunden");
+        }
+      } catch (IOException | RuntimeException | LinkageError e) {
+        // answer instead of dropping the request (Cloud Run then reports a bare 503), e.g. for
+        // a file that cannot be read or a class that cannot be loaded
+        e.printStackTrace();
+        try {
+          // details only in the server log: the message may contain paths on the server
+          sendError(exchange, 500, "Interner Fehler (" + e.getClass().getSimpleName() + ").");
+        } catch (IOException | RuntimeException again) {
+          // response already started or connection gone: nothing left to tell the client
+        }
       }
-    } catch (RuntimeException | LinkageError e) {
-      // LinkageError: e.g. a class that cannot be loaded; answer instead of dropping the request
-      e.printStackTrace();
-      sendError(exchange, 500, "Interner Fehler: " + e);
     }
   }
 

@@ -27,6 +27,8 @@ WORKDIR /app
 COPY --from=build /build/lib/aas2cd.jar lib/aas2cd.jar
 COPY --from=build /build/lib/aas2cd-web.jar lib/aas2cd-web.jar
 COPY web web
+# files copied from a local checkout keep their mode; the service user must read all of them
+RUN chmod -R a+rX web
 # Class-data sharing: one translation at build time records the classes it loads, so a cold
 # start on Cloud Run does not parse and verify them again. CDS needs jars, not class folders.
 RUN java -XX:ArchiveClassesAtExit=/app/app.jsa -cp lib/aas2cd-web.jar:lib/aas2cd.jar \
