@@ -36,7 +36,7 @@ und bindet das ausführbare Jar eines GitHub-Releases ein; Jackson kommt aus die
 | Endpunkt | Bedeutung |
 |---|---|
 | `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `validate` (jeweils `true`/`false`). Antwort: JSON mit `ok`, `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `log` (Einträge mit `ms`, `level`, `message`). Kommt eine zweite Übersetzung desselben Clients vor Ablauf der Sperre, antwortet der Dienst mit `429`, `Retry-After` und `retryAfterMs` |
-| `GET /api/health` | `{"status":"ok","aas2cd":"0.1.0","rateLimitSeconds":10}` |
+| `GET /api/health` | `{"status":"ok","aas2cd":"0.2.0","rateLimitSeconds":10}` |
 
 ```bash
 curl -s --data-binary @web/examples/milling-machine.json "http://localhost:8080/api/translate?fileName=milling-machine.json"
@@ -152,9 +152,6 @@ Eingabefeld an.
 | `r-stahl-is1-cpu-279953.json` | R. STAHL IS1+ CPU-Modul 9442/32, Seriennr. 10003506595 (Instanz) | [R. STAHL Digital Twin](https://dt.r-stahl.com/de-DE/10003506595/3540D): `aasx/data.json` aus dem AASX-Download, nur neu formatiert (ohne die PDFs und Bilder des Pakets) |
 | `ruhrgetriebe-messe-demo.xml` | RUHRGETRIEBE Messe-Demo im XML-Format: Shell, Nameplate und TechnicalData mit Instanzwerten (fiktive Produktdaten), ergibt Klassen- und Objektdiagramm | [RUHRGETRIEBE AAS-Viewer-Demo](https://www.ruhrgetriebe.de/en/product-overview/aas-viewer-demo/): `aasx/messe-demo.aas.xml` aus der AASX-Demodatei, unverändert |
 | `wago-221-412.json` | WAGO 221-412 Verbindungsklemme: Nameplate, TechnicalData, CarbonFootprint, ContactInformation | [WAGO AAS Viewer](https://aas.wago.com/aasviewer): Shell und Submodelle über dessen öffentliche Schnittstelle `https://c1.api.wago.com/smartservice-aas/` zu einer Umgebung zusammengesetzt, ohne Concept Descriptions |
-
-Das WAGO-Beispiel lädt mit abgeschalteter Option „Klassen für Verwaltungsschalen“: aas2cd 0.1.0
-macht aus der idShort `221-412` den Klassennamen `_221_412`, den MontiCore ablehnt.
 
 ## Lizenz
 

@@ -49,9 +49,6 @@ const EXAMPLES = [
     source: "WAGO AAS Viewer, Verwaltungsschale https://wago.com/ids/aas/221-412 mit ihren "
       + "vier Submodellen (über die öffentliche AAS-Schnittstelle des Viewers)",
     url: "https://aas.wago.com/aasviewer",
-    options: { shells: false },
-    note: "Ohne Klassen für Verwaltungsschalen geladen: aas2cd 0.1.0 macht aus der mit einer "
-      + "Ziffer beginnenden idShort „221-412“ noch keinen gültigen Klassennamen.",
   },
 ];
 
