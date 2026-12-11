@@ -91,6 +91,17 @@ main {
   border-bottom: 1px solid var(--line);
   min-height: 52px;
 }
+.source-note {
+  padding: 7px 20px;
+  border-bottom: 1px solid var(--line);
+  background: #f4f8fb;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.source-note[hidden] { display: none; }
+.source-note a { color: var(--accent); }
+.source-note .source-hint { display: block; margin-top: 2px; color: #8a5a00; }
 .lang { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .lang-label { font-weight: 600; color: var(--accent); font-size: 15px; }
 .lang-hint { color: var(--muted); font-size: 13px; }

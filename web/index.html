@@ -33,12 +33,12 @@
             <input type="file" id="fileInput" accept=".json,.xml,.aasx" hidden>
             <select id="exampleSelect" class="ghost" title="Beispiel laden">
               <option value="">Beispiel …</option>
-              <option value="examples/milling-machine.json">Fräsmaschine (mit Instanzwerten)</option>
-              <option value="examples/nameplate-3-0-3.json">IDTA Nameplate 3.0.3 (Template)</option>
+              <!-- filled from EXAMPLES in app.js -->
             </select>
             <button type="button" class="icon" id="clearInput" title="Eingabe leeren" aria-label="Eingabe leeren">✕</button>
           </div>
         </div>
+        <div class="source-note" id="sourceNote" hidden></div>
         <div class="editor-wrap">
           <textarea id="aasInput" spellcheck="false" autocomplete="off"
             placeholder="AAS hier einfügen (JSON oder XML) &#10;oder eine .json-, .xml- bzw. .aasx-Datei hierher ziehen."></textarea>

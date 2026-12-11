@@ -138,7 +138,22 @@ Der Workflow schreibt die Adresse in `web/config.js` und veröffentlicht den Ord
 Im `Dockerfile` `AAS2CD_VERSION` und `AAS2CD_SHA256` auf das neue Release setzen (die Prüfsumme
 steht als `.sha256`-Datei am Release). `scripts/dev.sh` liest beide Werte von dort.
 
+## Beispiele
+
+Die Beispiele im Auswahlfeld liegen unter `web/examples/` und sind in `EXAMPLES` in
+`web/app.js` eingetragen, jeweils mit Quelle; die Seite zeigt die Quelle als Link über dem
+Eingabefeld an.
+
+| Datei | Inhalt | Quelle |
+|---|---|---|
+| `milling-machine.json` | Fräsmaschine, zwei Shells, Instanzwerte | selbst erstellt, aas2cd-Testfall [T6](https://github.com/awortmann/aas2cd/tree/main/src/test/resources/t06-instanzmodell-fraesmaschine) |
+| `nameplate-3-0-3.json` | IDTA 02006-3-0-3 Digital Nameplate (Template) | [admin-shell-io/submodel-templates](https://github.com/admin-shell-io/submodel-templates/tree/main/published), unverändert |
+| `r-stahl-is1-cpu-279953.json` | R. STAHL IS1+ CPU-Modul 9442/32, Seriennr. 10003506595 (Instanz) | [R. STAHL Digital Twin](https://dt.r-stahl.com/de-DE/10003506595/3540D): `aasx/data.json` aus dem AASX-Download, nur neu formatiert (ohne die PDFs und Bilder des Pakets) |
+| `wago-221-412.json` | WAGO 221-412 Verbindungsklemme: Nameplate, TechnicalData, CarbonFootprint, ContactInformation | [WAGO AAS Viewer](https://aas.wago.com/aasviewer): Shell und Submodelle über dessen öffentliche Schnittstelle `https://c1.api.wago.com/smartservice-aas/` zu einer Umgebung zusammengesetzt, ohne Concept Descriptions |
+
+Das WAGO-Beispiel lädt mit abgeschalteter Option „Klassen für Verwaltungsschalen“: aas2cd 0.1.0
+macht aus der idShort `221-412` den Klassennamen `_221_412`, den MontiCore ablehnt.
+
 ## Lizenz
 
-MIT, siehe [LICENSE](LICENSE). Die Beispiele unter `web/examples/` stammen aus den Testdaten von
-aas2cd.
+MIT, siehe [LICENSE](LICENSE). Für die Beispieldateien gelten die Bedingungen ihrer Quellen.

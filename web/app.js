@@ -13,11 +13,46 @@ const MAX_TEXTAREA_BYTES = 2_000_000; // larger files are sent as file, not show
 const MAX_RUNS_IN_LOG = 15;
 const DEFAULT_COOLDOWN_S = 10;     // until the health check gives the service's own limit
 
+/**
+ * Examples in the drop-down, each with its origin. `options` overrides the default options
+ * for this example; `note` explains why.
+ */
+const EXAMPLES = [
+  {
+    file: "examples/milling-machine.json",
+    label: "Fräsmaschine (mit Instanzwerten)",
+    source: "Selbst erstelltes Testmodell aus aas2cd (Testfall T6)",
+    url: "https://github.com/awortmann/aas2cd/tree/main/src/test/resources/t06-instanzmodell-fraesmaschine",
+  },
+  {
+    file: "examples/nameplate-3-0-3.json",
+    label: "IDTA Digital Nameplate 3.0.3 (Template)",
+    source: "IDTA 02006-3-0-3, Submodel-Template aus admin-shell-io/submodel-templates (published)",
+    url: "https://github.com/admin-shell-io/submodel-templates/tree/main/published",
+  },
+  {
+    file: "examples/r-stahl-is1-cpu-279953.json",
+    label: "R. STAHL IS1+ CPU-Modul 9442/32 (Instanz)",
+    source: "R. STAHL Digital Twin, Seriennr. 10003506595 (JSON-Teil des AASX, neu formatiert)",
+    url: "https://dt.r-stahl.com/de-DE/10003506595/3540D",
+  },
+  {
+    file: "examples/wago-221-412.json",
+    label: "WAGO 221-412 Verbindungsklemme",
+    source: "WAGO AAS Viewer, Verwaltungsschale https://wago.com/ids/aas/221-412 mit ihren "
+      + "vier Submodellen (über die öffentliche AAS-Schnittstelle des Viewers)",
+    url: "https://aas.wago.com/aasviewer",
+    options: { shells: false },
+    note: "Ohne Klassen für Verwaltungsschalen geladen: aas2cd 0.1.0 macht aus der mit einer "
+      + "Ziffer beginnenden idShort „221-412“ noch keinen gültigen Klassennamen.",
+  },
+];
+
 const $ = (id) => document.getElementById(id);
 const el = {
   input: $("aasInput"), counter: $("inputCounter"), translate: $("translateBtn"),
   sourcePane: $("sourcePane"), fileInput: $("fileInput"), openFile: $("openFile"),
-  example: $("exampleSelect"), clear: $("clearInput"),
+  example: $("exampleSelect"), clear: $("clearInput"), sourceNote: $("sourceNote"),
   binary: $("binaryFile"), binaryName: $("binaryName"), binarySize: $("binarySize"),
   binaryClear: $("binaryClear"),
   cdOut: $("cdOutput"), odOut: $("odOutput"), cdBadge: $("cdBadge"), odBadge: $("odBadge"),
@@ -135,6 +170,7 @@ function updateCounter() {
 }
 
 function setBinary(name, bytes) {
+  showSource(null);
   state.binary = { name, bytes };
   state.textFileName = null;
   el.binaryName.textContent = name;
@@ -144,7 +180,27 @@ function setBinary(name, bytes) {
   updateCounter();
 }
 
+/** Shows where the loaded example comes from; without an example, hides the note. */
+function showSource(example) {
+  el.sourceNote.replaceChildren();
+  el.sourceNote.hidden = !example;
+  if (!example) return;
+  const link = document.createElement("a");
+  link.href = example.url;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = example.source;
+  el.sourceNote.append("Quelle: ", link);
+  if (example.note) {
+    const note = document.createElement("span");
+    note.className = "source-hint";
+    note.textContent = example.note;
+    el.sourceNote.append(note);
+  }
+}
+
 function setText(text, fileName) {
+  showSource(null);
   state.binary = null;
   state.textFileName = fileName;
   el.binary.hidden = true;
@@ -182,19 +238,33 @@ el.fileInput.addEventListener("change", () => {
 el.clear.addEventListener("click", clearInput);
 el.binaryClear.addEventListener("click", clearInput);
 
+// default state of the option checkboxes, restored before an example sets its own
+const DEFAULT_OPTIONS = Object.fromEntries(Object.entries(el.opt)
+  .filter(([, input]) => input.type === "checkbox").map(([key, input]) => [key, input.checked]));
+
+for (const example of EXAMPLES) {
+  el.example.add(new Option(example.label, example.file));
+}
+
 el.example.addEventListener("change", async () => {
-  const url = el.example.value;
+  const example = EXAMPLES.find((e) => e.file === el.example.value);
   el.example.value = "";
-  if (!url) return;
+  if (!example) return;
   state.run++;
   try {
-    const response = await fetch(url);
+    const response = await fetch(example.file);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    setText(await response.text(), url.split("/").pop());
-    log("INFO", `Beispiel ${url.split("/").pop()} geladen.`);
+    const fileName = example.file.split("/").pop();
+    setText(await response.text(), fileName);
+    showSource(example);
+    for (const [key, value] of Object.entries({ ...DEFAULT_OPTIONS, ...example.options })) {
+      el.opt[key].checked = value;
+    }
+    log("INFO", `Beispiel ${fileName} geladen. Quelle: ${example.url}`);
+    if (example.note) log("INFO", example.note);
     translate();
   } catch (e) {
-    log("ERROR", `Beispiel ${url} konnte nicht geladen werden: ${e.message}`);
+    log("ERROR", `Beispiel ${example.file} konnte nicht geladen werden: ${e.message}`);
   }
 });
 
@@ -228,6 +298,7 @@ el.input.addEventListener("input", () => {
   if (!el.input.value.trim()) {
     state.textFileName = null;
     state.pending = null;
+    showSource(null);
     showEmpty();
     return;
   }
@@ -239,6 +310,7 @@ el.input.addEventListener("input", () => {
 el.input.addEventListener("paste", () => {
   if (el.input.selectionStart === 0 && el.input.selectionEnd === el.input.value.length) {
     state.textFileName = null;
+    showSource(null);
   }
 });
 
