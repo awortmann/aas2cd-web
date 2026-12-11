@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import de.wortmann.aas2cd.AasToCdTranslator;
+import de.wortmann.aas2cd.PlantUmlPrinter;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,8 +26,9 @@ import java.util.concurrent.Executors;
  * <ul>
  *   <li>{@code POST /api/translate}: body is the AAS (JSON, XML or AASX bytes), query parameters
  *       {@code fileName}, {@code name}, {@code package}, {@code shells}, {@code semanticIds},
- *       {@code merge}, {@code documentation}, {@code mergeInstances}, {@code validate}; answer is
- *       JSON with the class diagram, object diagram and the log.</li>
+ *       {@code merge}, {@code documentation}, {@code mergeInstances}, {@code validate},
+ *       {@code graphics} ({@code none}, {@code compact} or {@code detailed}); answer is JSON with
+ *       the class diagram, object diagram, their SVG graphics and the log.</li>
  *   <li>{@code GET /api/health}: liveness and the aas2cd version.</li>
  *   <li>Everything else: static files from {@code WEB_ROOT}, if set (local development).</li>
  * </ul>
@@ -92,11 +94,12 @@ public final class Server {
   private static void warmup(Path file) throws IOException {
     TranslationService.Result result = new TranslationService().translate(
         new TranslationService.Request(file.getFileName().toString(), Files.readAllBytes(file),
-            null, null, AasToCdTranslator.Options.defaults(), true));
+            null, null, AasToCdTranslator.Options.defaults(), true,
+            PlantUmlPrinter.Detail.DETAILED));
     result.log().forEach(e -> System.out.println(e.level() + " " + e.message()));
     // also load the classes used to answer a request
     JSON.writeValueAsBytes(JSON.createObjectNode().put("warmup", result.ok()));
-    if (!result.ok() || !Boolean.TRUE.equals(result.cdValid())) {
+    if (!result.ok() || !Boolean.TRUE.equals(result.cdValid()) || result.graphics().cd() == null) {
       throw new IllegalStateException("warmup translation failed");
     }
   }
@@ -169,7 +172,8 @@ public final class Server {
         flag(query, "mergeInstances", false));
     TranslationService.Request request = new TranslationService.Request(
         query.getOrDefault("fileName", TEXT_INPUT + ".json"), content, query.get("name"),
-        query.get("package"), options, flag(query, "validate", true));
+        query.get("package"), options, flag(query, "validate", true),
+        graphics(query.get("graphics")));
 
     TranslationService.Result result = service.translate(request);
 
@@ -179,6 +183,7 @@ public final class Server {
         .put("od", result.od());
     putNullable(body, "cdValid", result.cdValid());
     putNullable(body, "odValid", result.odValid());
+    body.put("cdSvg", result.graphics().cd()).put("odSvg", result.graphics().od());
     ArrayNode log = body.putArray("log");
     for (RequestLog.Entry e : result.log()) {
       log.addObject().put("ms", e.millis()).put("level", e.level().name())
@@ -278,6 +283,14 @@ public final class Server {
       result.put(key, value);
     }
     return result;
+  }
+
+  /** {@code compact} or {@code detailed} render SVG graphics; anything else, or none, does not. */
+  private static PlantUmlPrinter.Detail graphics(String value) {
+    if ("compact".equals(value)) {
+      return PlantUmlPrinter.Detail.COMPACT;
+    }
+    return "detailed".equals(value) ? PlantUmlPrinter.Detail.DETAILED : null;
   }
 
   private static boolean flag(Map<String, String> query, String key, boolean fallback) {

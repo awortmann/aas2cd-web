@@ -14,6 +14,17 @@ und ERROR.
   `--no-validate`).
 - **Ausgabe:** beide Diagramme mit Validierungsergebnis von MontiCore, Kopieren und Download als
   `<Name>.cd` bzw. `<Name>.od`.
+- **Grafik:** Klassen- und Objektdiagramm zusätzlich als Bild, gerendert von aas2cd mit PlantUML
+  (wie `--svg` und `--od-svg`). Jeder Kasten schaltet zwischen Text und Grafik um; die Grafik
+  lässt sich zoomen, in einem neuen Tab öffnen und als `.svg` herunterladen. Die Detailstufe
+  (kompakt oder ausführlich wie `--plantuml-detail`) wählt man in der Grafik oder unter
+  Optionen. Eine Zeile unter der Leiste sagt, was die Grafik weglässt (semanticIds, Unit-IDs,
+  lange Stereotyp-Werte, Dokumentation von Attributen; im Objektdiagramm gekürzte Werte mit
+  „…“); vollständig ist immer der Text. Ist eine Grafik breiter oder höher als 20.000 px,
+  zeigt die Seite statt des Bildes einen Hinweis mit „Trotzdem anzeigen“ und eine Warnung im
+  Protokoll: Die Grafik ist dann vollständig, aber eingepasst nicht lesbar (das
+  Objektdiagramm von R. STAHL mit 316 Objekten wird über 100.000 px breit). Objekte lässt die
+  Grafik nie weg.
 - **Protokoll:** die Übersetzungshinweise, die die Kommandozeile auf stderr schreibt (WARN), die
   Befunde der MontiCore-Validierung (WARN/ERROR), Kennzahlen (INFO) und Laufzeiten, Optionen und
   Versionen (DEBUG). Die Seite startet immer mit INFO. Die angezeigten Einträge lassen
@@ -35,7 +46,7 @@ und bindet das ausführbare Jar eines GitHub-Releases ein; Jackson kommt aus die
 
 | Endpunkt | Bedeutung |
 |---|---|
-| `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `validate` (jeweils `true`/`false`). Antwort: JSON mit `ok`, `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `log` (Einträge mit `ms`, `level`, `message`). Kommt eine zweite Übersetzung desselben Clients vor Ablauf der Sperre, antwortet der Dienst mit `429`, `Retry-After` und `retryAfterMs` |
+| `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `validate` (jeweils `true`/`false`), `graphics` (`none`, `compact` oder `detailed`, Standard `none`). Antwort: JSON mit `ok`, `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `cdSvg`, `odSvg` (SVG oder `null`), `log` (Einträge mit `ms`, `level`, `message`). Kommt eine zweite Übersetzung desselben Clients vor Ablauf der Sperre, antwortet der Dienst mit `429`, `Retry-After` und `retryAfterMs` |
 | `GET /api/health` | `{"status":"ok","aas2cd":"0.2.0","rateLimitSeconds":10}` |
 
 ```bash
@@ -49,6 +60,7 @@ curl -s --data-binary @web/examples/milling-machine.json "http://localhost:8080/
 | `PORT` | `8080` | Port (setzt Cloud Run) |
 | `ALLOWED_ORIGINS` | `*` | erlaubte Origins für CORS, kommagetrennt, z. B. `https://awortmann.github.io` |
 | `MAX_UPLOAD_MB` | `20` | größte Eingabe |
+| `GRAPHICS_MAX_ELEMENTS` | `1000` | größere Diagramme (Klassen und Enums bzw. Objekte) werden nicht gerendert, als Schutz vor sehr großen Eingaben; ob eine Grafik lesbar ist, entscheidet die Seite nach ihrer Größe |
 | `RATE_LIMIT_SECONDS` | `10` | höchstens eine Übersetzung pro Client (IP-Adresse) und so vielen Sekunden; `0` schaltet die Sperre ab. Die Seite zeigt die Wartezeit als Countdown auf dem Button und holt eine Übersetzung, die in die Sperre fällt, danach nach. Der Zähler liegt im Speicher je Instanz: bei zwei Cloud-Run-Instanzen sind im ungünstigsten Fall zwei Übersetzungen pro Sperrzeit möglich |
 | `THREADS` | `4` | parallele Anfragen; MontiCore-Validierungen laufen ohnehin nacheinander |
 | `WEB_ROOT` | – | liefert zusätzlich die Seite aus diesem Ordner aus (lokal, Test) |

@@ -129,6 +129,7 @@ main {
 .lang-label { font-weight: bold; font-size: 16px; }
 .lang-hint { color: var(--muted); font-size: 12px; }
 .actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.result .pane-head .segmented + .actions { margin-left: 4px; }
 .actions button, .actions select, .pane-foot button, .lang-hint, .badge { white-space: nowrap; }
 @media (max-width: 1180px) {
   .pane-head .lang-hint { display: none; }
@@ -273,6 +274,79 @@ pre.output {
 }
 pre.output .placeholder { font: 16px/1.5 Arial, Helvetica, sans-serif; color: var(--faint); white-space: normal; }
 pre.output.stale { opacity: 0.45; }
+
+pre.output[hidden] { display: none; }
+
+/* text / graphic switch and the detail switch: joined square buttons, the active one filled */
+.segmented { display: inline-flex; flex: none; margin-left: auto; }
+.segmented button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--blue);
+  background: #fff;
+  color: var(--blue);
+  font-size: 12px;
+  cursor: pointer;
+}
+.segmented button + button { border-left: none; }
+.segmented button[aria-pressed="true"] { background: var(--blue); color: #fff; font-weight: bold; }
+.segmented button:hover:not([aria-pressed="true"]) { background: var(--band); }
+
+/* graphic view: a toolbar on a grey band, below it the picture, scrollable when zoomed in */
+.graphic { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.graphic[hidden] { display: none; }
+.graphic-bar {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 6px 12px 6px 16px;
+  background: var(--band);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.graphic-bar .segmented { margin-left: 0; }
+.graphic-bar .segmented button { height: 26px; }
+.graphic-bar button.download { height: 26px; }
+button.zoom {
+  height: 26px; min-width: 26px;
+  padding: 0 6px;
+  border: 1px solid #bbbbbb;
+  background: #fff;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+button.zoom.wide { font-size: 12px; padding: 0 9px; }
+button.zoom:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
+.zoom-level { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.bar-gap { flex: 1; }
+/* what the picture leaves out; always visible, the picture is a view and the text is complete */
+.graphic-note {
+  margin: 0;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.bar-label { color: var(--muted); }
+.graphic-view {
+  flex: 1;
+  overflow: auto;
+  max-height: 420px;
+  min-height: 200px;
+  padding: 16px;
+}
+.graphic-view img { display: block; max-width: none; }
+.graphic-view img[hidden], .graphic-view .placeholder[hidden] { display: none; }
+.graphic-view .placeholder { font-size: 16px; line-height: 1.5; color: var(--faint); }
+.graphic-view.stale { opacity: 0.45; }
+.graphic-held {
+  border-left: 3px solid var(--cyan);
+  background: var(--band);
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.graphic-held[hidden] { display: none; }
+.graphic-held p { margin: 0 0 10px; }
 
 /* restrained highlighting: keywords bold blue, comments grey, everything else in text colour */
 .tok-kw { color: var(--blue); font-weight: bold; }

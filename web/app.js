@@ -70,7 +70,7 @@ const el = {
     name: $("optName"), pkg: $("optPackage"), shells: $("optShells"),
     semanticIds: $("optSemanticIds"), merge: $("optMerge"),
     documentation: $("optDocumentation"), mergeInstances: $("optMergeInstances"),
-    validate: $("optValidate"),
+    validate: $("optValidate"), graphics: $("optGraphics"),
   },
 };
 
@@ -397,7 +397,7 @@ function queryString(fileName) {
     fileName,
     shells: o.shells.checked, semanticIds: o.semanticIds.checked, merge: o.merge.checked,
     documentation: o.documentation.checked, mergeInstances: o.mergeInstances.checked,
-    validate: o.validate.checked,
+    validate: o.validate.checked, graphics: o.graphics.value,
   });
   if (o.name.value.trim()) params.set("name", o.name.value.trim());
   if (o.pkg.value.trim()) params.set("package", o.pkg.value.trim());
@@ -615,12 +615,16 @@ function showResult(data) {
   el.cdOut.replaceChildren(highlight(data.cd));
   setBadge(el.cdBadge, data.cdValid, "CD4Code");
   setOutputButtons("cd", true);
+  showGraphic("cd", data.cdSvg);
   if (data.od) {
     el.odOut.replaceChildren(highlight(data.od));
     setBadge(el.odBadge, data.odValid, "OD4Development");
     setOutputButtons("od", true);
+    showGraphic("od", data.odSvg);
   } else {
-    placeholder(el.odOut, "Die AAS enthält keine Instanzwerte, daher gibt es kein Objektdiagramm.");
+    const none = "Die AAS enthält keine Instanzwerte, daher gibt es kein Objektdiagramm.";
+    placeholder(el.odOut, none);
+    clearGraphic("od", none);
     el.odBadge.hidden = true;
     setOutputButtons("od", false);
   }
@@ -630,6 +634,8 @@ function showFailure(message) {
   state.result = null;
   placeholder(el.cdOut, message);
   placeholder(el.odOut, "");
+  clearGraphic("cd", message);
+  clearGraphic("od", "");
   el.cdBadge.hidden = true;
   el.odBadge.hidden = true;
   setOutputButtons("cd", false);
@@ -641,6 +647,8 @@ function showEmpty() {
   state.lastSent = null;
   placeholder(el.cdOut, "Die Übersetzung erscheint hier.");
   placeholder(el.odOut, "Enthält die AAS Instanzwerte, erscheint hier das Objektdiagramm.");
+  clearGraphic("cd", "Die Übersetzung erscheint hier.");
+  clearGraphic("od", "Enthält die AAS Instanzwerte, erscheint hier das Objektdiagramm.");
   el.cdBadge.hidden = true;
   el.odBadge.hidden = true;
   el.busy.hidden = true;
@@ -650,14 +658,205 @@ function showEmpty() {
 
 function markStale() {
   if (state.result) {
-    el.cdOut.classList.add("stale");
-    el.odOut.classList.add("stale");
+    for (const node of [el.cdOut, el.odOut, graphicParts("cd").view, graphicParts("od").view]) {
+      node.classList.add("stale");
+    }
   }
 }
 
+/* ---------------------------------------------------------------------------------------------
+ * graphics: the SVG of the service, shown as an image (an <img> runs no scripts of the SVG)
+ * ------------------------------------------------------------------------------------------- */
+
+const ZOOM_STEP = 1.25;
+/**
+ * A picture wider or higher than this many pixels is held back with a note: PlantUML lays out
+ * large diagrams, above all object diagrams with many unlinked objects, as long strips that are
+ * blank when fitted and need endless scrolling when zoomed in. The text is complete anyway.
+ */
+const MAX_GRAPHIC_PX = 20_000;
+const graphics = {
+  cd: { url: null, zoom: null, forced: false }, // zoom null: fit to the width of the box
+  od: { url: null, zoom: null, forced: false },
+};
+
+function graphicParts(kind) {
+  const view = $(`${kind}GraphicView`);
+  return {
+    view,
+    img: view.querySelector("img"),
+    placeholder: view.querySelector(".placeholder"),
+    held: view.querySelector(".graphic-held"),
+    heldText: view.querySelector(".held-text"),
+    level: $(`${kind}ZoomLevel`),
+    svgButton: document.querySelector(`[data-svg="${kind}"]`),
+    openButton: document.querySelector(`[data-open="${kind}"]`),
+  };
+}
+
+function clearGraphic(kind, message) {
+  const g = graphics[kind];
+  const parts = graphicParts(kind);
+  if (g.url) URL.revokeObjectURL(g.url);
+  g.url = null;
+  g.forced = false;
+  parts.view.classList.remove("stale");
+  parts.held.hidden = true;
+  parts.img.hidden = true;
+  parts.img.removeAttribute("src");
+  parts.placeholder.textContent = message;
+  parts.placeholder.hidden = !message;
+  parts.level.textContent = "–";
+  parts.svgButton.disabled = true;
+  parts.openButton.disabled = true;
+}
+
+function showGraphic(kind, svg) {
+  if (!svg) {
+    clearGraphic(kind, el.opt.graphics.value === "none"
+      ? "Die Grafik ist ausgeschaltet (Optionen → Grafik)."
+      : "Keine Grafik, siehe Protokoll.");
+    return;
+  }
+  clearGraphic(kind, "");
+  const g = graphics[kind];
+  const parts = graphicParts(kind);
+  g.url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  parts.img.onload = () => {
+    const { naturalWidth: w, naturalHeight: h } = parts.img;
+    if (w > MAX_GRAPHIC_PX || h > MAX_GRAPHIC_PX) {
+      holdGraphic(kind, w, h);
+    } else {
+      parts.img.hidden = false;
+      applyZoom(kind);
+    }
+  };
+  parts.img.src = g.url;
+  parts.svgButton.disabled = false;
+  parts.openButton.disabled = false;
+}
+
+/** Shows a note instead of a picture too large to read, with a way to show it anyway. */
+function holdGraphic(kind, width, height) {
+  const parts = graphicParts(kind);
+  const what = kind === "cd" ? "Klassendiagramm" : "Objektdiagramm";
+  const size = `${width.toLocaleString("de-DE")} × ${height.toLocaleString("de-DE")} px`;
+  parts.heldText.textContent = `Die Grafik des ${what}s ist ${size} groß und eingepasst nicht `
+    + "lesbar, deshalb wird sie nicht angezeigt. Es fehlt nichts: Grafik und Text sind "
+    + "vollständig. Die Grafik gibt es als ⤓ .svg und im neuen Tab.";
+  parts.held.hidden = false;
+  parts.img.hidden = true;
+  parts.level.textContent = "–";
+  log("WARN", `Grafik des ${what}s zurückgehalten: ${size}, mehr als `
+    + `${MAX_GRAPHIC_PX.toLocaleString("de-DE")} px.`);
+}
+
+/** Sizes the image to the zoom factor, or to the width of the box when fitting. */
+function applyZoom(kind) {
+  const g = graphics[kind];
+  const { view, img, level } = graphicParts(kind);
+  if (!g.url || !img.naturalWidth || img.hidden) return;
+  const fit = Math.min(1, (view.clientWidth - 32) / img.naturalWidth);
+  const zoom = g.zoom ?? fit;
+  img.style.width = `${Math.round(img.naturalWidth * zoom)}px`;
+  level.textContent = zoom < 0.01 ? "< 1 %" : `${Math.round(zoom * 100)} %`;
+}
+
+function zoom(kind, how) {
+  const g = graphics[kind];
+  const { view, img } = graphicParts(kind);
+  if (!g.url || !img.naturalWidth || img.hidden) return;
+  const current = g.zoom ?? Math.min(1, (view.clientWidth - 32) / img.naturalWidth);
+  if (how === "fit") g.zoom = null;
+  else g.zoom = Math.min(4, Math.max(0.1, how === "in" ? current * ZOOM_STEP : current / ZOOM_STEP));
+  applyZoom(kind);
+}
+
+function setView(kind, view) {
+  const graphic = view === "graphic";
+  (kind === "cd" ? el.cdOut : el.odOut).hidden = graphic;
+  $(`${kind}Graphic`).hidden = !graphic;
+  for (const button of document.querySelectorAll(`[data-view^="${kind}:"]`)) {
+    button.setAttribute("aria-pressed", String(button.dataset.view === `${kind}:${view}`));
+  }
+  if (graphic) applyZoom(kind);
+}
+
+function syncDetailSwitch() {
+  for (const button of document.querySelectorAll("[data-detail]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.detail === el.opt.graphics.value));
+  }
+}
+
+/** Opens the graphic in a new tab, as an image inside a small page of its own. */
+function openGraphic(kind) {
+  const g = graphics[kind];
+  if (!g.url || !state.result) return;
+  const title = `${state.result.diagramName || "Model"} (${kind === "cd" ? "Klassendiagramm"
+    : "Objektdiagramm"})`;
+  const page = document.implementation.createHTMLDocument(title);
+  page.body.style.margin = "16px";
+  const img = page.createElement("img");
+  img.src = g.url;
+  img.alt = title;
+  page.body.append(img);
+  const url = URL.createObjectURL(new Blob(["<!DOCTYPE html>" + page.documentElement.outerHTML],
+    { type: "text/html;charset=utf-8" }));
+  window.open(url, "_blank", "noopener");
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+for (const button of document.querySelectorAll("[data-view]")) {
+  button.addEventListener("click", () => {
+    const [kind, view] = button.dataset.view.split(":");
+    setView(kind, view);
+  });
+}
+for (const button of document.querySelectorAll("[data-zoom]")) {
+  button.addEventListener("click", () => {
+    const [kind, how] = button.dataset.zoom.split(":");
+    zoom(kind, how);
+  });
+}
+for (const button of document.querySelectorAll("[data-detail]")) {
+  button.addEventListener("click", () => {
+    if (el.opt.graphics.value === button.dataset.detail) return;
+    el.opt.graphics.value = button.dataset.detail;
+    syncDetailSwitch();
+    translate();
+  });
+}
+for (const button of document.querySelectorAll("[data-force]")) {
+  button.addEventListener("click", () => {
+    const kind = button.dataset.force;
+    const parts = graphicParts(kind);
+    graphics[kind].forced = true;
+    parts.held.hidden = true;
+    parts.img.hidden = false;
+    applyZoom(kind);
+  });
+}
+for (const button of document.querySelectorAll("[data-open]")) {
+  button.addEventListener("click", () => openGraphic(button.dataset.open));
+}
+for (const button of document.querySelectorAll("[data-svg]")) {
+  button.addEventListener("click", () => {
+    const kind = button.dataset.svg;
+    const svg = state.result && state.result[`${kind}Svg`];
+    if (!svg) return;
+    const name = `${state.result.diagramName || "Model"}${kind === "od" ? "Instances" : ""}.svg`;
+    saveText(name, svg, "image/svg+xml");
+    log("DEBUG", `${name} heruntergeladen.`);
+  });
+}
+el.opt.graphics.addEventListener("change", syncDetailSwitch);
+window.addEventListener("resize", () => {
+  for (const kind of ["cd", "od"]) if (graphics[kind].zoom === null) applyZoom(kind);
+});
+
 /** Lets the browser save the text as a file. */
-function saveText(name, text) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+function saveText(name, text, type = "text/plain") {
+  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

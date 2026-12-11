@@ -7,8 +7,11 @@ import de.wortmann.aas2cd.AasToCdTranslator;
 import de.wortmann.aas2cd.AasToCdTranslator.NamedEnvironment;
 import de.wortmann.aas2cd.CdPrinter;
 import de.wortmann.aas2cd.CdValidator;
+import de.wortmann.aas2cd.OdPlantUmlPrinter;
 import de.wortmann.aas2cd.OdPrinter;
 import de.wortmann.aas2cd.OdValidator;
+import de.wortmann.aas2cd.PlantUmlPrinter;
+import de.wortmann.aas2cd.SvgRenderer;
 import de.wortmann.aas2cd.model.CdModel;
 import de.wortmann.aas2cd.model.OdModel;
 
@@ -22,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
@@ -40,9 +44,10 @@ final class TranslationService {
    * @param packageName package of the diagrams; blank for none
    * @param options translation options
    * @param validate whether to validate the diagrams with MontiCore
+   * @param graphics level of detail of the SVG graphics; null for none
    */
   record Request(String fileName, byte[] content, String diagramName, String packageName,
-      AasToCdTranslator.Options options, boolean validate) {}
+      AasToCdTranslator.Options options, boolean validate, PlantUmlPrinter.Detail graphics) {}
 
   /**
    * The result of a translation.
@@ -53,12 +58,40 @@ final class TranslationService {
    * @param cdValid whether the class diagram is valid; null if not validated
    * @param od the object diagram (OD4Development), null without instance values
    * @param odValid whether the object diagram is valid; null if none or not validated
+   * @param graphics the class and object diagram as SVG, both null if not requested
    * @param log the log of this request
    */
   record Result(boolean ok, String diagramName, String cd, Boolean cdValid, String od,
-      Boolean odValid, List<RequestLog.Entry> log) {}
+      Boolean odValid, Graphics graphics, List<RequestLog.Entry> log) {
+
+    Result(boolean ok, String diagramName, List<RequestLog.Entry> log) {
+      this(ok, diagramName, null, null, null, null, Graphics.NONE, log);
+    }
+  }
+
+  /**
+   * SVG graphics of the diagrams.
+   *
+   * @param cd the class diagram, null if not rendered
+   * @param od the object diagram, null if none or not rendered
+   */
+  record Graphics(String cd, String od) {
+    static final Graphics NONE = new Graphics(null, null);
+  }
 
   static final String VERSION = readVersion();
+
+  /**
+   * Diagrams with more classes and enums, or objects, than this are not rendered, as a guard
+   * against very large inputs. Whether a rendered picture is readable the web page decides from
+   * its size. Set with {@code GRAPHICS_MAX_ELEMENTS}.
+   */
+  private static final int MAX_GRAPHIC_ELEMENTS = Integer.parseInt(
+      Optional.ofNullable(System.getenv("GRAPHICS_MAX_ELEMENTS")).filter(v -> !v.isBlank())
+          .orElse("1000"));
+
+  /** PlantUML's layout is not known to be thread-safe; render one diagram at a time. */
+  private static final Object RENDER_LOCK = new Object();
 
   Result translate(Request request) {
     RequestLog log = new RequestLog();
@@ -76,15 +109,15 @@ final class TranslationService {
       String message = String.valueOf(e.getMessage())
           .replaceAll("Source: REDACTED \\(`[^`]*` disabled\\); ", "");
       log.error("Die Eingabe ist keine lesbare Verwaltungsschale: " + message);
-      return new Result(false, null, null, null, null, null, log.entries());
+      return new Result(false, null, log.entries());
     } catch (RuntimeException e) {
       log.error("Fehler beim Einlesen: " + e);
-      return new Result(false, null, null, null, null, null, log.entries());
+      return new Result(false, null, log.entries());
     }
     if (!environment.isObject()) {
       log.error("Die Eingabe ist kein AAS-Environment (erwartet ein JSON-Objekt mit "
           + "assetAdministrationShells, submodels oder conceptDescriptions).");
-      return new Result(false, null, null, null, null, null, log.entries());
+      return new Result(false, null, log.entries());
     }
     log.info("Eingelesen: " + count(environment, "assetAdministrationShells")
         + " Verwaltungsschale(n), " + count(environment, "submodels") + " Submodell(e), "
@@ -100,7 +133,7 @@ final class TranslationService {
           .translateAll(name, pkg, List.of(new NamedEnvironment(request.fileName(), environment)));
     } catch (RuntimeException e) {
       log.error("Die Übersetzung ist fehlgeschlagen: " + e);
-      return new Result(false, name, null, null, null, null, log.entries());
+      return new Result(false, name, log.entries());
     }
     CdModel cd = translation.classDiagram();
     String cdText = CdPrinter.print(cd);
@@ -119,16 +152,59 @@ final class TranslationService {
       log.info("Die AAS enthält keine Instanzwerte, daher kein Objektdiagramm.");
     }
 
+    Graphics graphics = request.graphics() == null ? Graphics.NONE
+        : render(log, cd, od.orElse(null), request.graphics());
+
     if (!request.validate()) {
       log.debug("Fertig nach " + log.elapsed() + " ms (ohne Validierung)");
-      return new Result(true, name, cdText, null, odText, null, log.entries());
+      return new Result(true, name, cdText, null, odText, null, graphics, log.entries());
     }
-    return validate(log, name, cd, cdText, od, odText);
+    return validate(log, name, cd, cdText, od, odText, graphics);
+  }
+
+  /** Renders both diagrams as SVG with PlantUML, as aas2cd's --svg and --od-svg do. */
+  private static Graphics render(RequestLog log, CdModel cd, OdModel od,
+      PlantUmlPrinter.Detail detail) {
+    int cdElements = cd.classes().size() + cd.enums().size();
+    String cdSvg = cdElements > MAX_GRAPHIC_ELEMENTS
+        ? skip(log, "Klassendiagramm", cdElements + " Klassen und Enums")
+        : svg(log, "Klassendiagramm", () -> PlantUmlPrinter.print(cd, detail));
+    String odSvg = null;
+    if (od != null) {
+      odSvg = od.objects.size() > MAX_GRAPHIC_ELEMENTS
+          ? skip(log, "Objektdiagramm", od.objects.size() + " Objekte")
+          : svg(log, "Objektdiagramm", () -> OdPlantUmlPrinter.print(od, cd.sources, detail));
+    }
+    return new Graphics(cdSvg, odSvg);
+  }
+
+  private static String skip(RequestLog log, String what, String size) {
+    log.warn("Keine Grafik für das " + what + ": " + size + " sind mehr als "
+        + MAX_GRAPHIC_ELEMENTS + ".");
+    return null;
+  }
+
+  private static String svg(RequestLog log, String what,
+      Supplier<String> plantUml) {
+    long t = log.elapsed();
+    try {
+      String text = plantUml.get();
+      String svg;
+      synchronized (RENDER_LOCK) {
+        svg = SvgRenderer.render(text);
+      }
+      log.debug("Grafik " + what + ": " + text.length() + " Zeichen PlantUML, "
+          + svg.length() / 1024 + " KB SVG in " + (log.elapsed() - t) + " ms");
+      return svg;
+    } catch (IOException | RuntimeException e) {
+      log.warn("Die Grafik für das " + what + " ließ sich nicht erzeugen: " + e);
+      return null;
+    }
   }
 
   /** Validates both diagrams with MontiCore; the object diagram needs the CD's symbol file. */
   private Result validate(RequestLog log, String name, CdModel cd, String cdText,
-      Optional<OdModel> od, String odText) {
+      Optional<OdModel> od, String odText, Graphics graphics) {
     Path folder = null;
     try {
       long t = log.elapsed();
@@ -160,10 +236,10 @@ final class TranslationService {
         log.debug("OD-Validierung: " + (log.elapsed() - t) + " ms");
       }
       log.debug("Fertig nach " + log.elapsed() + " ms");
-      return new Result(true, name, cdText, cdValid, odText, odValid, log.entries());
+      return new Result(true, name, cdText, cdValid, odText, odValid, graphics, log.entries());
     } catch (IOException | RuntimeException e) {
       log.error("Die Validierung ist fehlgeschlagen: " + e);
-      return new Result(true, name, cdText, null, odText, null, log.entries());
+      return new Result(true, name, cdText, null, odText, null, graphics, log.entries());
     } finally {
       deleteQuietly(folder);
     }

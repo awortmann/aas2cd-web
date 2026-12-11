@@ -31,12 +31,12 @@ COPY web web
 RUN chmod -R a+rX web
 # Class-data sharing: one translation at build time records the classes it loads, so a cold
 # start on Cloud Run does not parse and verify them again. CDS needs jars, not class folders.
-RUN java -XX:ArchiveClassesAtExit=/app/app.jsa -cp lib/aas2cd-web.jar:lib/aas2cd.jar \
+RUN java -Djava.awt.headless=true -XX:ArchiveClassesAtExit=/app/app.jsa -cp lib/aas2cd-web.jar:lib/aas2cd.jar \
       de.wortmann.aas2cdweb.Server --warmup web/examples/milling-machine.json
 RUN useradd --system --uid 10001 app
 USER app
 ENV PORT=8080
 EXPOSE 8080
-CMD ["java", "-XX:SharedArchiveFile=/app/app.jsa", "-XX:MaxRAMPercentage=75", \
+CMD ["java", "-Djava.awt.headless=true", "-XX:SharedArchiveFile=/app/app.jsa", "-XX:MaxRAMPercentage=75", \
      "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", \
      "-cp", "lib/aas2cd-web.jar:lib/aas2cd.jar", "de.wortmann.aas2cdweb.Server"]
