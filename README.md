@@ -16,7 +16,8 @@ und ERROR.
   `<Name>.cd` bzw. `<Name>.od`.
 - **Protokoll:** die Übersetzungshinweise, die die Kommandozeile auf stderr schreibt (WARN), die
   Befunde der MontiCore-Validierung (WARN/ERROR), Kennzahlen (INFO) und Laufzeiten, Optionen und
-  Versionen (DEBUG). Die gewählte Stufe merkt sich der Browser.
+  Versionen (DEBUG). Die Seite startet immer mit INFO. Die angezeigten Einträge lassen
+  sich als Textdatei `aas2cd-protokoll-<Datum>-<Uhrzeit>.txt` herunterladen.
 
 ## Aufbau
 

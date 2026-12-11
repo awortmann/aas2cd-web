@@ -66,6 +66,7 @@ const el = {
   cdDownload: $("cdDownload"), odDownload: $("odDownload"),
   busy: $("busy"), busyText: $("busyText"),
   log: $("log"), logLevel: $("logLevel"), logCounts: $("logCounts"), clearLog: $("clearLog"),
+  logDownload: $("logDownload"),
   serverState: $("serverState"), serverStateText: $("serverStateText"),
   versionInfo: $("versionInfo"),
   opt: {
@@ -147,14 +148,47 @@ function renderLog() {
   el.logCounts.innerHTML = parts.join(" · ");
 }
 
-el.logLevel.value = localStorage.getItem("aas2cd.logLevel") || "INFO";
-el.logLevel.addEventListener("change", () => {
-  localStorage.setItem("aas2cd.logLevel", el.logLevel.value);
-  renderLog();
-});
+// every visit starts at INFO; a stored choice of earlier versions is dropped
+el.logLevel.value = "INFO";
+localStorage.removeItem("aas2cd.logLevel");
+el.logLevel.addEventListener("change", renderLog);
 el.clearLog.addEventListener("click", () => {
   logEntries.length = 0;
   renderLog();
+});
+
+/** The entries shown at the selected level as plain text, one run after the other. */
+function logAsText() {
+  const min = LEVELS.indexOf(el.logLevel.value);
+  const pad = (n) => String(n).padStart(2, "0");
+  const now = new Date();
+  const lines = [
+    "aas2cd-web – Protokoll",
+    `Erstellt:  ${now.toLocaleString("de-DE")}`,
+    `Dienst:    ${API || window.location.origin} (aas2cd ${el.versionInfo.textContent || "?"})`,
+    `Stufe:     ab ${el.logLevel.value}`,
+    "",
+  ];
+  let previousRun = null;
+  for (const e of logEntries.filter((x) => LEVELS.indexOf(x.level) >= min)) {
+    if (e.run !== previousRun) {
+      if (previousRun !== null) lines.push("");
+      lines.push(e.run === 0 ? "--- Start ---" : `--- Lauf ${e.run} ---`);
+      previousRun = e.run;
+    }
+    const ms = e.ms == null ? "" : `${e.ms} ms`;
+    const [first, ...rest] = String(e.message).split("\n");
+    lines.push(`${ms.padStart(9)}  ${e.level.padEnd(5)}  ${first}`);
+    for (const line of rest) lines.push(`${"".padStart(18)}${line}`);
+  }
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-`
+    + `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return { name: `aas2cd-protokoll-${stamp}.txt`, text: lines.join("\n") + "\n" };
+}
+
+el.logDownload.addEventListener("click", () => {
+  const { name, text } = logAsText();
+  saveText(name, text);
 });
 
 /* ---------------------------------------------------------------------------------------------
@@ -562,9 +596,12 @@ function setBadge(badge, valid, what) {
   if (valid === null || valid === undefined) {
     badge.className = "badge neutral";
     badge.textContent = "nicht validiert";
+    badge.title = `Nicht mit MontiCore geprüft (Option „mit MontiCore validieren“).`;
   } else {
     badge.className = valid ? "badge ok" : "badge err";
-    badge.textContent = valid ? `gültiges ${what}` : `ungültig`;
+    badge.textContent = valid ? "✓ gültig" : "✗ ungültig";
+    badge.title = valid ? `Gültiges ${what}, geprüft mit MontiCore.`
+      : `Kein gültiges ${what}, siehe Protokoll.`;
   }
   badge.hidden = false;
 }
@@ -621,10 +658,8 @@ function markStale() {
   }
 }
 
-function download(kind) {
-  if (!state.result) return;
-  const text = kind === "cd" ? state.result.cd : state.result.od;
-  const name = `${state.result.diagramName || "Model"}.${kind}`;
+/** Lets the browser save the text as a file. */
+function saveText(name, text) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
@@ -633,6 +668,13 @@ function download(kind) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function download(kind) {
+  if (!state.result) return;
+  const text = kind === "cd" ? state.result.cd : state.result.od;
+  const name = `${state.result.diagramName || "Model"}.${kind}`;
+  saveText(name, text);
   log("DEBUG", `${name} heruntergeladen.`);
 }
 

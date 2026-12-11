@@ -9,15 +9,26 @@
   <script src="app.js" defer></script>
 </head>
 <body>
-  <header class="topbar">
+  <nav class="service-bar" aria-label="Links">
+    <a href="https://github.com/awortmann/aas2cd" target="_blank" rel="noopener">aas2cd auf GitHub<span class="chevron" aria-hidden="true">›</span></a>
+    <a href="https://github.com/awortmann/aas2cd-web" target="_blank" rel="noopener">Quellcode dieser Seite<span class="chevron" aria-hidden="true">›</span></a>
+  </nav>
+  <header class="site-header">
     <div class="brand">
-      <span class="logo">aas<b>2</b>cd</span>
-      <span class="tagline">Verwaltungsschale (AAS V3.0) → UML/P-Klassendiagramm und Objektdiagramm</span>
+      <span class="logo">aas2cd</span>
+      <span class="tagline">Verwaltungsschale (AAS V3.0) zu<br>UML/P-Klassendiagramm und Objektdiagramm</span>
     </div>
     <div class="server-state" id="serverState" title="Zustand des Übersetzungsdienstes">
       <span class="dot"></span><span id="serverStateText">Dienst wird geprüft …</span>
     </div>
   </header>
+  <div class="steps">
+    <ol>
+      <li><span class="step-no">1</span>AAS einfügen, öffnen oder Beispiel wählen</li>
+      <li><span class="step-no">2</span>Übersetzen</li>
+      <li><span class="step-no">3</span>.cd und .od herunterladen</li>
+    </ol>
+  </div>
 
   <main>
     <section class="translator">
@@ -43,7 +54,7 @@
           <textarea id="aasInput" spellcheck="false" autocomplete="off"
             placeholder="AAS hier einfügen (JSON oder XML) &#10;oder eine .json-, .xml- bzw. .aasx-Datei hierher ziehen."></textarea>
           <div class="binary-file" id="binaryFile" hidden>
-            <div class="binary-icon">📦</div>
+            <div class="binary-icon" aria-hidden="true">AASX</div>
             <div class="binary-name" id="binaryName"></div>
             <div class="binary-size" id="binarySize"></div>
             <button type="button" class="ghost" id="binaryClear">Andere Eingabe</button>
@@ -76,10 +87,10 @@
             <div class="lang">
               <span class="lang-label">Klassendiagramm</span>
               <span class="lang-hint">CD4Code</span>
-              <span class="badge" id="cdBadge" hidden></span>
             </div>
             <div class="actions">
               <button type="button" class="icon" data-copy="cd" title="In die Zwischenablage kopieren" aria-label="Klassendiagramm kopieren" disabled>⧉</button>
+              <span class="badge" id="cdBadge" hidden></span>
               <button type="button" class="download" id="cdDownload" disabled>⤓ .cd<span class="long"> herunterladen</span></button>
             </div>
           </div>
@@ -90,10 +101,10 @@
             <div class="lang">
               <span class="lang-label">Objektdiagramm</span>
               <span class="lang-hint">OD4Development</span>
-              <span class="badge" id="odBadge" hidden></span>
             </div>
             <div class="actions">
               <button type="button" class="icon" data-copy="od" title="In die Zwischenablage kopieren" aria-label="Objektdiagramm kopieren" disabled>⧉</button>
+              <span class="badge" id="odBadge" hidden></span>
               <button type="button" class="download" id="odDownload" disabled>⤓ .od<span class="long"> herunterladen</span></button>
             </div>
           </div>
@@ -119,6 +130,8 @@
             <option value="ERROR">ERROR</option>
           </select>
           <span class="log-counts" id="logCounts"></span>
+          <button type="button" class="download" id="logDownload"
+            title="Die angezeigten Einträge als Textdatei herunterladen">⤓ .txt<span class="long"> herunterladen</span></button>
           <button type="button" class="ghost" id="clearLog">Leeren</button>
         </div>
       </div>
@@ -127,8 +140,9 @@
   </main>
 
   <footer>
-    Übersetzung mit <a href="https://github.com/awortmann/aas2cd" target="_blank" rel="noopener">aas2cd</a>
-    <span id="versionInfo"></span> · Validierung mit MontiCore CD4Code und OD4Development
+    <span>Übersetzung mit <a href="https://github.com/awortmann/aas2cd" target="_blank" rel="noopener">aas2cd</a>
+      <span id="versionInfo"></span> · Validierung mit MontiCore CD4Code und OD4Development</span>
+    <a href="https://github.com/awortmann/aas2cd-web" target="_blank" rel="noopener">Quellcode</a>
   </footer>
 </body>
 </html>
