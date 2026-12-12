@@ -30,6 +30,23 @@
       <li><span class="step-no">2</span>Übersetzen</li>
       <li><span class="step-no">3</span>.cd und .od herunterladen</li>
     </ol>
+    <details class="support" id="support">
+      <summary>Metamodell: <span class="ver ok">V3.0</span> <span class="ver part">V3.1 eingeschränkt</span>
+        <span class="ver no">V2 nicht</span></summary>
+      <div class="support-panel">
+        <table>
+          <tr><th><span class="ver ok">V3.0</span></th>
+            <td>Vollständig unterstützt, als JSON, XML und AASX.</td></tr>
+          <tr><th><span class="ver part">V3.1</span></th>
+            <td>Dateien werden gelesen, solange sie keine Neuerungen von V3.1 nutzen. Das trifft auf
+              die V3.1-Fassungen der IDTA-Templates zu (geprüft am Digital Nameplate).
+              Nutzt eine Datei Neuerungen, etwa <code>assetKind</code> <code>Role</code>, brechen XML
+              und AASX mit einem Fehler ab, und JSON wird nur teilweise übersetzt.</td></tr>
+          <tr><th><span class="ver no">V2</span></th>
+            <td>Nicht unterstützt (AAS V2.0 und älter).</td></tr>
+        </table>
+      </div>
+    </details>
   </div>
 
   <main>

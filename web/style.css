@@ -78,13 +78,47 @@ a { color: var(--blue); }
 .server-state.waking .dot { background: #ffd500; animation: pulse 1s infinite; }
 @keyframes pulse { 50% { opacity: 0.3; } }
 
-.steps { background: var(--band); padding: 14px 28px; }
+.steps { background: var(--band); padding: 14px max(28px, calc((100% - 1444px) / 2)); }
+.steps {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 12px 40px;
+}
 .steps ol {
-  list-style: none; margin: 0 auto; padding: 0;
-  max-width: 1444px;
+  list-style: none; margin: 0; padding: 0;
   display: flex; flex-wrap: wrap; gap: 12px 40px;
   font-size: 14px;
 }
+
+/* supported metamodel versions: summary in the band, details as a popover */
+.support { position: relative; font-size: 14px; }
+.support summary {
+  cursor: pointer; list-style: none;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+}
+.support summary::-webkit-details-marker { display: none; }
+.support summary::after { content: "ⓘ"; color: var(--blue); font-size: 15px; margin-left: 2px; }
+.support summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.ver {
+  display: inline-block; padding: 2px 8px;
+  border: 1px solid var(--blue); font-size: 13px; font-weight: bold; white-space: nowrap;
+}
+.ver.ok { background: var(--blue); color: #fff; }
+.ver.part { color: var(--blue); background: #fff; }
+.ver.no { color: var(--muted); border-color: var(--faint); background: #fff; font-weight: normal; }
+.support-panel {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 20;
+  width: min(520px, calc(100vw - 40px));
+  background: #fff; border: 1px solid var(--line);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  padding: 12px 14px;
+}
+.support-panel table { border-collapse: collapse; }
+.support-panel th { text-align: left; vertical-align: top; padding: 6px 12px 6px 0; }
+.support-panel td { padding: 6px 0; line-height: 1.45; }
+.support-panel tr + tr th, .support-panel tr + tr td { border-top: 1px solid var(--line); }
+.support-panel code { font-family: var(--mono); font-size: 13px; }
+/* once the band wraps, the summary sits on the left: open the popover to the right */
+@media (max-width: 1100px) { .support-panel { left: 0; right: auto; } }
 .steps li { display: flex; align-items: center; gap: 10px; }
 .step-no {
   display: inline-flex; align-items: center; justify-content: center;

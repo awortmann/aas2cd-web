@@ -429,6 +429,19 @@ function queryString(fileName) {
   return params.toString();
 }
 
+// XML names the metamodel version in its namespace; JSON has no such marker.
+function noteMetamodel(body, run) {
+  if (typeof body !== "string") return;
+  const head = body.slice(0, 4000);
+  if (/admin-shell\.io\/aas\/3\/1/.test(head)) {
+    log("INFO", "XML für Metamodell V3.1 erkannt. Unterstützt, solange die Datei keine "
+      + "Neuerungen von V3.1 nutzt.", run);
+  } else if (/admin-shell\.io\/aas\/(2|1)\/0/.test(head)) {
+    log("WARN", "XML für Metamodell V2 oder älter erkannt. Unterstützt wird nur V3.0 "
+      + "(V3.1 eingeschränkt).", run);
+  }
+}
+
 async function translate(force = false) {
   clearTimeout(debounce);
   const input = currentInput();
@@ -472,6 +485,7 @@ async function translate(force = false) {
   }, COLD_START_HINT_MS);
 
   log("DEBUG", `Sende ${input.fileName} an ${API || window.location.origin}/api/translate`, run);
+  noteMetamodel(input.body, run);
   startCooldown(state.cooldownMs);
   try {
     const response = await fetch(`${API}/api/translate?${query}`, {
@@ -1033,3 +1047,16 @@ updateCounter();
 showEmpty();
 renderLog();
 checkHealth();
+
+// close the metamodel popover on a click outside it or on Escape
+document.addEventListener("click", (event) => {
+  const support = document.getElementById("support");
+  if (support.open && !support.contains(event.target)) support.open = false;
+});
+document.addEventListener("keydown", (event) => {
+  const support = document.getElementById("support");
+  if (event.key === "Escape" && support.open) {
+    support.open = false;
+    support.querySelector("summary").focus();
+  }
+});
