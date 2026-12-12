@@ -434,11 +434,10 @@ function noteMetamodel(body, run) {
   if (typeof body !== "string") return;
   const head = body.slice(0, 4000);
   if (/admin-shell\.io\/aas\/3\/1/.test(head)) {
-    log("INFO", "XML für Metamodell V3.1 erkannt. Unterstützt, solange die Datei keine "
-      + "Neuerungen von V3.1 nutzt.", run);
+    log("INFO", "XML für Metamodell V3.1 erkannt.", run);
   } else if (/admin-shell\.io\/aas\/(2|1)\/0/.test(head)) {
-    log("WARN", "XML für Metamodell V2 oder älter erkannt. Unterstützt wird nur V3.0 "
-      + "(V3.1 eingeschränkt).", run);
+    log("WARN", "XML für Metamodell V2 oder älter erkannt. Unterstützt werden V3.0 und V3.1.",
+      run);
   }
 }
 

@@ -5,8 +5,8 @@
 #
 # aas2cd is not built here: the build takes the executable jar of a GitHub release and checks
 # its SHA-256 checksum. To update aas2cd, change both build arguments.
-ARG AAS2CD_VERSION=0.3.0
-ARG AAS2CD_SHA256=57dc3e7e7bc72c975e83dc4a9f4a4625fce62e03b1bafb4eed656a7d4b550c10
+ARG AAS2CD_VERSION=0.4.0
+ARG AAS2CD_SHA256=8ff5086a6dca8054ce2d684237c103b00455049fd0aa16764c235c60df14e776
 
 FROM eclipse-temurin:21-jdk AS build
 ARG AAS2CD_VERSION
