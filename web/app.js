@@ -28,7 +28,7 @@ const EXAMPLES = [
     file: "examples/nameplate-3-0-3.json",
     label: "IDTA Digital Nameplate 3.0.3 (Template)",
     source: "IDTA 02006-3-0-3, Submodel-Template aus admin-shell-io/submodel-templates (published)",
-    url: "https://github.com/admin-shell-io/submodel-templates/tree/main/published",
+    url: "https://github.com/admin-shell-io/submodel-templates/tree/main/published/Digital%20nameplate/3/0/3",
   },
   {
     file: "examples/r-stahl-is1-cpu-279953.json",
@@ -48,7 +48,7 @@ const EXAMPLES = [
     label: "WAGO 221-412 Verbindungsklemme",
     source: "WAGO AAS Viewer, Verwaltungsschale https://wago.com/ids/aas/221-412 mit ihren "
       + "vier Submodellen (über die öffentliche AAS-Schnittstelle des Viewers)",
-    url: "https://aas.wago.com/aasviewer",
+    url: "https://aas.wago.com/aasviewer?aasSearch=221-412&aas=https://c1.api.wago.com/smartservice-aas/shells/aHR0cHM6Ly93YWdvLmNvbS9pZHMvYWFzLzIyMS00MTI",
   },
 ];
 
