@@ -7,6 +7,8 @@ import de.wortmann.aas2cd.AasToCdTranslator;
 import de.wortmann.aas2cd.AasToCdTranslator.NamedEnvironment;
 import de.wortmann.aas2cd.CdPrinter;
 import de.wortmann.aas2cd.CdValidator;
+import de.wortmann.aas2cd.InputChecker;
+import de.wortmann.aas2cd.InputFinding;
 import de.wortmann.aas2cd.OdPlantUmlPrinter;
 import de.wortmann.aas2cd.OdPrinter;
 import de.wortmann.aas2cd.OdValidator;
@@ -43,11 +45,13 @@ final class TranslationService {
    * @param diagramName name of the class diagram; blank derives it from the AAS
    * @param packageName package of the diagrams; blank for none
    * @param options translation options
+   * @param checkInput whether to check the AAS against the metamodel (aas2cd's input check)
    * @param validate whether to validate the diagrams with MontiCore
    * @param graphics level of detail of the SVG graphics; null for none
    */
   record Request(String fileName, byte[] content, String diagramName, String packageName,
-      AasToCdTranslator.Options options, boolean validate, PlantUmlPrinter.Detail graphics) {}
+      AasToCdTranslator.Options options, boolean checkInput, boolean validate,
+      PlantUmlPrinter.Detail graphics) {}
 
   /**
    * The result of a translation.
@@ -98,17 +102,21 @@ final class TranslationService {
     log.debug("aas2cd " + VERSION + ", Java " + Runtime.version());
     log.debug("Eingabe " + request.fileName() + ": " + request.content().length + " Bytes, Format "
         + guessFormat(request.fileName(), request.content()));
-    log.debug("Optionen: " + request.options() + ", Validierung "
+    log.debug("Optionen: " + request.options() + ", Eingabeprüfung "
+        + (request.checkInput() ? "an" : "aus") + ", Validierung "
         + (request.validate() ? "an" : "aus"));
 
     JsonNode environment;
     try {
       environment = AasLoader.load(request.fileName(), request.content());
     } catch (IOException e) {
-      // Jackson hides the source but still says so; keep only line and column
-      String message = String.valueOf(e.getMessage())
+      // aas2cd turns the parser's message into a finding with the line and column of the input
+      Optional<InputFinding> finding = InputChecker.ofLoadError(request.fileName(), e);
+      String message = finding.map(InputFinding::message).orElse(String.valueOf(e.getMessage()))
+          // Jackson hides the source but still says so; keep only line and column
           .replaceAll("Source: REDACTED \\(`[^`]*` disabled\\); ", "");
-      log.error("Die Eingabe ist keine lesbare Verwaltungsschale: " + message);
+      log.add(RequestLog.Level.ERROR, "Die Eingabe ist keine lesbare Verwaltungsschale: "
+          + message, finding.map(TranslationService::inputLocation).orElse(null));
       return new Result(false, null, log.entries());
     } catch (RuntimeException e) {
       log.error("Fehler beim Einlesen: " + e);
@@ -122,6 +130,9 @@ final class TranslationService {
     log.info("Eingelesen: " + count(environment, "assetAdministrationShells")
         + " Verwaltungsschale(n), " + count(environment, "submodels") + " Submodell(e), "
         + count(environment, "conceptDescriptions") + " Concept Description(s)");
+    if (request.checkInput()) {
+      checkInput(log, request.fileName(), request.content(), environment);
+    }
 
     String name = diagramName(request.diagramName(), request.fileName(), environment);
     String pkg = blankToNull(request.packageName());
@@ -163,6 +174,45 @@ final class TranslationService {
       return new Result(true, name, cdText, null, odText, null, graphics, log.entries());
     }
     return validate(log, name, cd, cdText, od, odText, graphics);
+  }
+
+  /**
+   * Checks the AAS against the metamodel and logs every finding with its line in the input
+   * (JSON and XML; AASX findings name the element only). Translation goes on regardless.
+   */
+  private static void checkInput(RequestLog log, String fileName, byte[] content,
+      JsonNode environment) {
+    long t = log.elapsed();
+    List<InputFinding> findings;
+    try {
+      findings = InputChecker.check(fileName, content, environment);
+    } catch (RuntimeException e) {
+      log.warn("Die Prüfung der Eingabe ist fehlgeschlagen: " + e);
+      return;
+    }
+    for (InputFinding f : findings) {
+      log.add(f.isError() ? RequestLog.Level.ERROR : RequestLog.Level.WARN,
+          "Eingabe: " + (f.element().isEmpty() ? "" : f.element() + ": ") + f.message()
+              + " [" + f.rule() + "]",
+          inputLocation(f));
+    }
+    long errors = findings.stream().filter(InputFinding::isError).count();
+    long warnings = findings.size() - errors;
+    if (findings.isEmpty()) {
+      log.info("Eingabe geprüft: entspricht dem AAS-Metamodell.");
+    } else {
+      log.add(errors > 0 ? RequestLog.Level.ERROR : RequestLog.Level.WARN, "Eingabe geprüft: "
+          + errors + " Fehler, " + warnings + " Warnung" + (warnings == 1 ? "" : "en") + "."
+          + (errors > 0 ? " Übersetzt wird trotzdem." : ""));
+    }
+    log.debug("Eingabeprüfung: " + (log.elapsed() - t) + " ms");
+  }
+
+  /** The line of the input a finding is about; null if it has none (AASX). */
+  private static RequestLog.Location inputLocation(InputFinding finding) {
+    return finding.line() > 0
+        ? new RequestLog.Location("aas", finding.line(), finding.column())
+        : null;
   }
 
   /** Renders both diagrams as SVG with PlantUML, as aas2cd's --svg and --od-svg do. */

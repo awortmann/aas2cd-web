@@ -26,7 +26,8 @@ import java.util.concurrent.Executors;
  * <ul>
  *   <li>{@code POST /api/translate}: body is the AAS (JSON, XML or AASX bytes), query parameters
  *       {@code fileName}, {@code name}, {@code package}, {@code shells}, {@code semanticIds},
- *       {@code merge}, {@code documentation}, {@code mergeInstances}, {@code validate},
+ *       {@code merge}, {@code documentation}, {@code mergeInstances}, {@code checkInput},
+ *       {@code validate},
  *       {@code graphics} ({@code none}, {@code compact} or {@code detailed}); answer is JSON with
  *       the class diagram, object diagram, their SVG graphics and the log.</li>
  *   <li>{@code GET /api/health}: liveness and the aas2cd version.</li>
@@ -94,7 +95,7 @@ public final class Server {
   private static void warmup(Path file) throws IOException {
     TranslationService.Result result = new TranslationService().translate(
         new TranslationService.Request(file.getFileName().toString(), Files.readAllBytes(file),
-            null, null, AasToCdTranslator.Options.defaults(), true,
+            null, null, AasToCdTranslator.Options.defaults(), true, true,
             PlantUmlPrinter.Detail.DETAILED));
     result.log().forEach(e -> System.out.println(e.level() + " " + e.message()));
     // also load the classes used to answer a request
@@ -172,7 +173,8 @@ public final class Server {
         flag(query, "mergeInstances", false));
     TranslationService.Request request = new TranslationService.Request(
         query.getOrDefault("fileName", TEXT_INPUT + ".json"), content, query.get("name"),
-        query.get("package"), options, flag(query, "validate", true),
+        query.get("package"), options, flag(query, "checkInput", true),
+        flag(query, "validate", true),
         graphics(query.get("graphics")));
 
     TranslationService.Result result = service.translate(request);

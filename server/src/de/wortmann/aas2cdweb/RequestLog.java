@@ -13,11 +13,11 @@ final class RequestLog {
   enum Level { DEBUG, INFO, WARN, ERROR }
 
   /**
-   * The line of a diagram an entry is about.
+   * The line of a diagram, or of the input, an entry is about.
    *
-   * @param diagram {@code cd} or {@code od}
-   * @param line line in the diagram text, from 1
-   * @param column column as MontiCore reports it (the number in its message); -1 if unknown
+   * @param diagram {@code cd} or {@code od} for the diagrams, {@code aas} for the input
+   * @param line line in the diagram text or input, from 1
+   * @param column column as MontiCore or aas2cd's input check reports it; -1 if unknown
    */
   record Location(String diagram, int line, int column) {}
 

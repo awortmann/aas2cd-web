@@ -11,7 +11,7 @@ und ERROR.
   `Strg`/`⌘` + `Enter` übersetzt sofort.
 - **Optionen:** Diagrammname, Paket und die Schalter der aas2cd-Kommandozeile
   (`--no-shells`, `--no-semantic-ids`, `--no-merge`, `--no-documentation`, `--merge-instances`,
-  `--no-validate`).
+  `--no-validate`) sowie „AAS-Eingabe prüfen“ (an; aus entspricht `--no-input-check`).
 - **Ausgabe:** beide Diagramme mit Validierungsergebnis von MontiCore, Kopieren und Download als
   `<Name>.cd` bzw. `<Name>.od`.
 - **Grafik:** Klassen- und Objektdiagramm zusätzlich als Bild, gerendert von aas2cd mit PlantUML
@@ -34,6 +34,16 @@ und ERROR.
   MontiCore-Befunde bringen ihre Zeile mit; Hinweise von aas2cd werden über den Objekt- bzw.
   Klassennamen der Zeile zugeordnet, sofern er eindeutig ist. Die angezeigten Einträge lassen
   sich als Textdatei `aas2cd-protokoll-<Datum>-<Uhrzeit>.txt` herunterladen.
+- **Prüfung der Eingabe:** aas2cd (ab 0.5.0) prüft die AAS vor der Übersetzung gegen das
+  JSON-Schema des Metamodells, die Constraints (AASd-002, AASd-022, AASd-108, AASd-109,
+  eindeutige ids) und die Werte (passend zum `valueType`, `min` ≤ `max`). Die Befunde stehen im
+  Protokoll als „Eingabe: <Elementpfad>: <Meldung> [<Regel>]“ (Fehler als ERROR, Warnungen wie
+  leere Listen als WARN) und enden mit „→ Eingabe, Zeile 12“. Im Eingabefeld sind die Zeilen
+  markiert: rot bei Fehlern, grau bei Warnungen; der Tooltip über der Zeilennummer zeigt die
+  Meldungen, ein Klick darauf oder auf den Link im Protokoll springt zur Zeile und markiert sie.
+  Auch Syntaxfehler (JSON oder XML nicht lesbar) zeigen so ihre Zeile. Übersetzt wird trotz
+  Befunden. Die Markierungen verschwinden, sobald man den Text ändert, und kommen mit der
+  nächsten Übersetzung neu. Bei AASX gibt es keine Zeilen, nur den Elementpfad.
 
 ## Aufbau
 
@@ -44,15 +54,16 @@ Dockerfile  Container für Cloud Run: aas2cd-Release-Jar (mit SHA-256-Prüfung) 
 ```
 
 Der Dienst hat außer aas2cd keine Abhängigkeiten. Er nutzt die öffentliche API von aas2cd
-(`AasLoader`, `AasToCdTranslator`, `CdPrinter`, `OdPrinter`, `CdValidator`, `OdValidator`)
+(`AasLoader`, `InputChecker`, `AasToCdTranslator`, `CdPrinter`, `OdPrinter`, `CdValidator`,
+`OdValidator`)
 und bindet das ausführbare Jar eines GitHub-Releases ein; Jackson kommt aus diesem Jar mit.
 
 ### API
 
 | Endpunkt | Bedeutung |
 |---|---|
-| `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `validate` (jeweils `true`/`false`), `graphics` (`none`, `compact` oder `detailed`, Standard `none`). Antwort: JSON mit `ok`, `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `cdSvg`, `odSvg` (SVG oder `null`), `log` (Einträge mit `ms`, `level`, `message`, bei Bezug auf eine Diagrammzeile zusätzlich `diagram` (`cd` oder `od`), `line` und, von MontiCore, `column`). Kommt eine zweite Übersetzung desselben Clients vor Ablauf der Sperre, antwortet der Dienst mit `429`, `Retry-After` und `retryAfterMs` |
-| `GET /api/health` | `{"status":"ok","aas2cd":"0.4.0","rateLimitSeconds":10}` |
+| `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `checkInput`, `validate` (jeweils `true`/`false`), `graphics` (`none`, `compact` oder `detailed`, Standard `none`). Antwort: JSON mit `ok`, `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `cdSvg`, `odSvg` (SVG oder `null`), `log` (Einträge mit `ms`, `level`, `message`, bei Bezug auf eine Zeile zusätzlich `diagram` (`cd` oder `od` für die Diagramme, `aas` für die Eingabe), `line` und, von MontiCore und der Eingabeprüfung, `column`). Kommt eine zweite Übersetzung desselben Clients vor Ablauf der Sperre, antwortet der Dienst mit `429`, `Retry-After` und `retryAfterMs` |
+| `GET /api/health` | `{"status":"ok","aas2cd":"0.5.0","rateLimitSeconds":10}` |
 
 ```bash
 curl -s --data-binary @web/examples/milling-machine.json "http://localhost:8080/api/translate?fileName=milling-machine.json"

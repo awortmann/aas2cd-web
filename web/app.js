@@ -70,7 +70,7 @@ const el = {
     name: $("optName"), pkg: $("optPackage"), shells: $("optShells"),
     semanticIds: $("optSemanticIds"), merge: $("optMerge"),
     documentation: $("optDocumentation"), mergeInstances: $("optMergeInstances"),
-    validate: $("optValidate"), graphics: $("optGraphics"),
+    checkInput: $("optCheckInput"), validate: $("optValidate"), graphics: $("optGraphics"),
   },
 };
 
@@ -94,7 +94,10 @@ const state = {
 
 const logEntries = []; // { run, ms, level, message, source: "server" | "client" }
 
-/** location: { diagram: "cd" | "od", line } of the diagram line an entry is about, or null */
+/**
+ * location: { diagram: "cd" | "od" | "aas", line } of the diagram line, or of the line of the
+ * input ("aas"), an entry is about, or null
+ */
 function log(level, message, run = state.run, ms = null, location = null) {
   logEntries.push({ run, ms, level, message, location });
   trimLog();
@@ -177,7 +180,7 @@ function logAsText() {
     }
     const ms = e.ms == null ? "" : `${e.ms} ms`;
     const [first, ...rest] = String(e.message).split("\n");
-    const where = e.location ? `  [${e.location.diagram.toUpperCase()}, Zeile ${e.location.line}]`
+    const where = e.location ? `  [${placeName(e.location.diagram)}, Zeile ${e.location.line}]`
       : "";
     lines.push(`${ms.padStart(9)}  ${e.level.padEnd(5)}  ${first}${where}`);
     for (const line of rest) lines.push(`${"".padStart(18)}${line}`);
@@ -220,9 +223,85 @@ function updateGutter() {
 }
 el.input.addEventListener("scroll", () => {
   $("inputGutter").scrollTop = el.input.scrollTop;
+  scrollInputMarks();
 });
 
+/* ---------------------------------------------------------------------------------------------
+ * marks in the input: lines that findings of aas2cd's input check are about
+ * ------------------------------------------------------------------------------------------- */
+
+const INPUT_LINE_PX = 20;  // line height of the input, as in style.css
+const INPUT_TOP_PX = 16;   // padding above its first line, as in style.css
+
+/** The marks shown, for the text they belong to and the run that found them. */
+const inputMarks = { text: null, run: null };
+
+/**
+ * Marks the input lines the entries of a translation are about, red for errors and grey for
+ * warnings, with the messages as tooltip. Only if the input still is the text that was sent.
+ */
+function renderInputMarks(entries, sentText, run) {
+  clearInputMarks();
+  if (state.binary || el.input.value !== sentText) return;
+  const lines = new Map();
+  for (const e of entries || []) {
+    if (e.diagram !== "aas" || !e.line) continue;
+    if (!lines.has(e.line)) lines.set(e.line, { error: false, messages: [] });
+    const mark = lines.get(e.line);
+    mark.error = mark.error || e.level === "ERROR";
+    mark.messages.push(`${e.level}: ${e.message}`);
+  }
+  if (!lines.size) return;
+  const layer = $("inputMarks");
+  for (const [line, mark] of lines) {
+    const div = document.createElement("div");
+    div.className = `input-mark ${mark.error ? "err" : "warn"}`;
+    div.dataset.line = String(line);
+    div.style.top = `${INPUT_TOP_PX + (line - 1) * INPUT_LINE_PX}px`;
+    const hit = document.createElement("span");
+    hit.className = "input-mark-hit";
+    hit.title = mark.messages.join("\n");
+    hit.addEventListener("click", () => goToInputLine(line));
+    div.append(hit);
+    layer.append(div);
+  }
+  inputMarks.text = sentText;
+  inputMarks.run = run;
+  scrollInputMarks();
+}
+
+function clearInputMarks() {
+  $("inputMarks").replaceChildren();
+  inputMarks.text = null;
+  inputMarks.run = null;
+}
+
+/** The marks scroll with the text field. */
+function scrollInputMarks() {
+  $("inputMarks").style.setProperty("--scroll", `${-el.input.scrollTop}px`);
+}
+
+/** Scrolls the input to the line, selects it and lets its mark light up briefly. */
+function goToInputLine(line) {
+  const text = el.input.value;
+  let start = 0;
+  for (let i = 1; i < line && start !== -1; i++) start = text.indexOf("\n", start) + 1 || -1;
+  if (start === -1) return;
+  const end = text.indexOf("\n", start);
+  el.input.focus({ preventScroll: true });
+  el.input.setSelectionRange(start, end === -1 ? text.length : end);
+  el.input.scrollTop = Math.max(0, INPUT_TOP_PX + (line - 1) * INPUT_LINE_PX
+    - el.input.clientHeight / 3);
+  const mark = $("inputMarks").querySelector(`.input-mark[data-line="${line}"]`);
+  if (mark) {
+    mark.classList.remove("flash");
+    void mark.offsetWidth; // restart the animation
+    mark.classList.add("flash");
+  }
+}
+
 function updateCounter() {
+  if (inputMarks.text !== el.input.value) clearInputMarks();
   updateGutter();
   if (state.binary) {
     el.counter.textContent = formatBytes(state.binary.bytes.byteLength);
@@ -422,7 +501,7 @@ function queryString(fileName) {
     fileName,
     shells: o.shells.checked, semanticIds: o.semanticIds.checked, merge: o.merge.checked,
     documentation: o.documentation.checked, mergeInstances: o.mergeInstances.checked,
-    validate: o.validate.checked, graphics: o.graphics.value,
+    checkInput: o.checkInput.checked, validate: o.validate.checked, graphics: o.graphics.value,
   });
   if (o.name.value.trim()) params.set("name", o.name.value.trim());
   if (o.pkg.value.trim()) params.set("package", o.pkg.value.trim());
@@ -483,6 +562,7 @@ async function translate(force = false) {
     setServerState("waking", "Dienst startet …");
   }, COLD_START_HINT_MS);
 
+  const sentText = state.binary ? null : el.input.value;
   log("DEBUG", `Sende ${input.fileName} an ${API || window.location.origin}/api/translate`, run);
   noteMetamodel(input.body, run);
   startCooldown(state.cooldownMs);
@@ -516,6 +596,7 @@ async function translate(force = false) {
     }
     log("DEBUG", `Antwort nach ${elapsed} ms (HTTP ${response.status}).`, run, elapsed);
     setServerState("up", "Dienst bereit");
+    renderInputMarks(data.log, sentText, run);
     if (data.ok) {
       showResult(data);
     } else {
@@ -523,6 +604,7 @@ async function translate(force = false) {
       showFailure(data.error || (firstError && firstError.message)
         || "Die Übersetzung ist fehlgeschlagen, siehe Protokoll.");
     }
+    renderLog(); // line links of the input need its marks
   } catch (e) {
     if (e.name === "AbortError") return;
     if (run !== state.run) return;
@@ -768,10 +850,21 @@ function goToLine(diagram, line) {
   }
 }
 
-/** "→ OD, Zeile 31": a link for entries of the shown result, plain text for older runs. */
+/** "CD", "OD" or "Eingabe": the name of the text a location is in. */
+function placeName(diagram) {
+  return diagram === "aas" ? "Eingabe" : diagram.toUpperCase();
+}
+
+/**
+ * "→ OD, Zeile 31" or "→ Eingabe, Zeile 12": a link for entries of the shown result (of the
+ * marked input), plain text for older runs.
+ */
 function lineLink(e) {
-  const label = `→ ${e.location.diagram.toUpperCase()}, Zeile ${e.location.line}`;
-  if (e.run !== state.run || !state.result) {
+  const label = `→ ${placeName(e.location.diagram)}, Zeile ${e.location.line}`;
+  const current = e.location.diagram === "aas"
+    ? e.run === inputMarks.run
+    : e.run === state.run && state.result;
+  if (!current) {
     const span = document.createElement("span");
     span.className = "line-ref";
     span.textContent = label;
@@ -781,8 +874,10 @@ function lineLink(e) {
   button.type = "button";
   button.className = "line-link";
   button.textContent = label;
-  button.title = "In der Textansicht zeigen";
-  button.addEventListener("click", () => goToLine(e.location.diagram, e.location.line));
+  button.title = e.location.diagram === "aas" ? "In der Eingabe zeigen"
+    : "In der Textansicht zeigen";
+  button.addEventListener("click", () => (e.location.diagram === "aas"
+    ? goToInputLine(e.location.line) : goToLine(e.location.diagram, e.location.line)));
   return button;
 }
 

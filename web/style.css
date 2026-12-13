@@ -271,10 +271,33 @@ textarea#aasInput {
   overflow: hidden;
   user-select: none;
 }
+textarea#aasInput { position: relative; z-index: 2; }
+/* marks of the input check: a layer over the line numbers and under the transparent text
+ * field, moved along with its scrolling by app.js (--scroll) */
+.input-marks {
+  position: absolute; inset: 0; z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.input-mark {
+  position: absolute; left: 0; right: 0;
+  height: 20px;
+  transform: translateY(var(--scroll, 0px));
+}
+.input-mark.err { background: rgba(176, 0, 0, 0.10); box-shadow: inset 4px 0 0 var(--err); }
+.input-mark.warn { background: rgba(0, 0, 0, 0.06); box-shadow: inset 4px 0 0 #8a8a8a; }
+/* only the part over the line numbers takes the mouse: tooltip and click */
+.input-mark-hit {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  width: var(--input-gutter);
+  pointer-events: auto;
+  cursor: help;
+}
+.input-mark.flash { animation: flash 1.6s ease-out; }
 textarea#aasInput::placeholder { font: 17px/1.5 Arial, Helvetica, sans-serif; color: var(--faint); white-space: pre-line; }
 
 .binary-file {
-  position: absolute; inset: 0;
+  position: absolute; inset: 0; z-index: 3; /* over the text field and its marks */
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   background: #fff;
 }
@@ -287,7 +310,7 @@ textarea#aasInput::placeholder { font: 17px/1.5 Arial, Helvetica, sans-serif; co
 .binary-size { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
 
 .drop-hint {
-  position: absolute; inset: 10px;
+  position: absolute; inset: 10px; z-index: 3;
   border: 2px dashed var(--blue);
   background: rgba(0, 65, 145, 0.05);
   color: var(--blue);
