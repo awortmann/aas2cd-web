@@ -182,7 +182,7 @@ Eingabefeld an.
 
 | Datei | Inhalt | Quelle |
 |---|---|---|
-| `milling-machine.json` | Fräsmaschine, zwei Shells, Instanzwerte | selbst erstellt, aas2cd-Testfall [T6](https://github.com/awortmann/aas2cd/tree/main/src/test/resources/t06-instanzmodell-fraesmaschine) |
+| `milling-machine.json` | Fräsmaschine, zwei Shells, Instanzwerte | selbst erstellt, aas2cd-Testfall [T6](https://github.com/awortmann/aas2cd/tree/v0.3.0/src/test/resources/t06-instanzmodell-fraesmaschine) |
 | `nameplate-3-0-3.json` | IDTA 02006-3-0-3 Digital Nameplate (Template) | [admin-shell-io/submodel-templates](https://github.com/admin-shell-io/submodel-templates/tree/main/published/Digital%20nameplate/3/0/3), unverändert |
 | `r-stahl-is1-cpu-279953.json` | R. STAHL IS1+ CPU-Modul 9442/32, Seriennr. 10003506595 (Instanz) | [R. STAHL Digital Twin](https://dt.r-stahl.com/de-DE/10003506595/3540D): `aasx/data.json` aus dem AASX-Download, nur neu formatiert (ohne die PDFs und Bilder des Pakets) |
 | `ruhrgetriebe-messe-demo.xml` | RUHRGETRIEBE Messe-Demo im XML-Format: Shell, Nameplate und TechnicalData mit Instanzwerten (fiktive Produktdaten), ergibt Klassen- und Objektdiagramm | [RUHRGETRIEBE AAS-Viewer-Demo](https://www.ruhrgetriebe.de/en/product-overview/aas-viewer-demo/): `aasx/messe-demo.aas.xml` aus der AASX-Demodatei, unverändert |

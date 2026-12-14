@@ -22,7 +22,7 @@ const EXAMPLES = [
     file: "examples/milling-machine.json",
     label: "Fräsmaschine (mit Instanzwerten)",
     source: "Selbst erstelltes Testmodell aus aas2cd (Testfall T6)",
-    url: "https://github.com/awortmann/aas2cd/tree/main/src/test/resources/t06-instanzmodell-fraesmaschine",
+    url: "https://github.com/awortmann/aas2cd/tree/v0.3.0/src/test/resources/t06-instanzmodell-fraesmaschine",
   },
   {
     file: "examples/nameplate-3-0-3.json",
