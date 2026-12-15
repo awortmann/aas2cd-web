@@ -36,11 +36,12 @@ und ERROR.
   sich als Textdatei `aas2cd-protokoll-<Datum>-<Uhrzeit>.txt` herunterladen.
 - **Prüfung der Eingabe:** aas2cd (ab 0.5.0) prüft die AAS vor der Übersetzung gegen das
   JSON-Schema des Metamodells, die Constraints (AASd-002, AASd-022, AASd-108, AASd-109,
-  eindeutige ids) und die Werte (passend zum `valueType`, `min` ≤ `max`). Die Befunde stehen im
+  eindeutige ids, ab 0.6.0 auch die Schlüsselketten von Referenzen, AASd-121 bis AASd-128 und
+  AASd-133) und die Werte (passend zum `valueType`, `min` ≤ `max`). Die Befunde stehen im
   Protokoll als „Eingabe: <Elementpfad>: <Meldung> [<Regel>]“ (Fehler als ERROR, Warnungen wie
-  leere Listen als WARN) und enden mit „→ Eingabe, Zeile 12“. Im Eingabefeld sind die Zeilen
-  markiert: rot bei Fehlern, grau bei Warnungen; der Tooltip über der Zeilennummer zeigt die
-  Meldungen, ein Klick darauf oder auf den Link im Protokoll springt zur Zeile und markiert sie.
+  leere Listen und leere Texte einer Sprache als WARN) und enden mit „→ Eingabe, Zeile 12“. Im
+  Eingabefeld sind die Zeilen markiert: rot bei Fehlern, grau bei Warnungen; der Tooltip über der
+  Zeilennummer zeigt die Meldungen, ein Klick darauf oder auf den Link im Protokoll springt zur Zeile und markiert sie.
   Auch Syntaxfehler (JSON oder XML nicht lesbar) zeigen so ihre Zeile. Übersetzt wird trotz
   Befunden. Die Markierungen verschwinden, sobald man den Text ändert, und kommen mit der
   nächsten Übersetzung neu. Bei AASX gibt es keine Zeilen, nur den Elementpfad.
@@ -63,7 +64,7 @@ und bindet das ausführbare Jar eines GitHub-Releases ein; Jackson kommt aus die
 | Endpunkt | Bedeutung |
 |---|---|
 | `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `checkInput`, `validate` (jeweils `true`/`false`), `graphics` (`none`, `compact` oder `detailed`, Standard `none`). Antwort: JSON mit `ok`, `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `cdSvg`, `odSvg` (SVG oder `null`), `log` (Einträge mit `ms`, `level`, `message`, bei Bezug auf eine Zeile zusätzlich `diagram` (`cd` oder `od` für die Diagramme, `aas` für die Eingabe), `line` und, von MontiCore und der Eingabeprüfung, `column`). Kommt eine zweite Übersetzung desselben Clients vor Ablauf der Sperre, antwortet der Dienst mit `429`, `Retry-After` und `retryAfterMs` |
-| `GET /api/health` | `{"status":"ok","aas2cd":"0.5.0","rateLimitSeconds":10}` |
+| `GET /api/health` | `{"status":"ok","aas2cd":"0.6.0","rateLimitSeconds":10}` |
 
 ```bash
 curl -s --data-binary @web/examples/milling-machine.json "http://localhost:8080/api/translate?fileName=milling-machine.json"
