@@ -1,14 +1,14 @@
 # aas2cd-web: Verwaltungsschale → Klassen- und Objektdiagramm im Browser
 
 Eine kleine Web-Oberfläche für [aas2cd](https://github.com/awortmann/aas2cd). Links fügt man eine
-Verwaltungsschale (AAS V3.0) ein, rechts erscheinen das UML/P-Klassendiagramm (CD4Code) und,
-sofern die AAS Instanzwerte enthält, das Objektdiagramm (OD4Development). Beide lassen sich
-herunterladen. Darunter steht das Protokoll der Übersetzung, filterbar nach DEBUG, INFO, WARN
-und ERROR.
+Verwaltungsschale (AAS V3.0 oder V3.1) ein, rechts erscheinen das UML/P-Klassendiagramm (CD4Code)
+und, sofern die AAS Instanzwerte enthält, das Objektdiagramm (OD4Development). Beide lassen sich
+herunterladen. Darunter steht das Protokoll der Übersetzung, filterbar nach DEBUG, INFO, WARN und
+ERROR.
 
 - **Eingabe:** JSON oder XML direkt ins Textfeld, oder eine `.json`-, `.xml`- bzw. `.aasx`-Datei
-  öffnen bzw. hineinziehen. Das Eingabefeld hat Zeilennummern. Beim Tippen wird nach einer kurzen Pause automatisch übersetzt;
-  `Strg`/`⌘` + `Enter` übersetzt sofort.
+  öffnen bzw. hineinziehen. Das Eingabefeld hat Zeilennummern. Beim Tippen wird nach einer kurzen
+  Pause automatisch übersetzt; `Strg`/`⌘` + `Enter` übersetzt sofort.
 - **Optionen:** Diagrammname, Paket und die Schalter der aas2cd-Kommandozeile
   (`--no-shells`, `--no-semantic-ids`, `--no-merge`, `--no-documentation`, `--merge-instances`,
   `--no-validate`) sowie „AAS-Eingabe prüfen“ (an; aus entspricht `--no-input-check`).
@@ -35,16 +35,16 @@ und ERROR.
   Klassennamen der Zeile zugeordnet, sofern er eindeutig ist. Die angezeigten Einträge lassen
   sich als Textdatei `aas2cd-protokoll-<Datum>-<Uhrzeit>.txt` herunterladen.
 - **Prüfung der Eingabe:** aas2cd (ab 0.5.0) prüft die AAS vor der Übersetzung gegen das
-  JSON-Schema des Metamodells, die Constraints (AASd-002, AASd-022, AASd-108, AASd-109,
-  eindeutige ids, ab 0.6.0 auch die Schlüsselketten von Referenzen, AASd-121 bis AASd-128 und
-  AASd-133) und die Werte (passend zum `valueType`, `min` ≤ `max`). Die Befunde stehen im
-  Protokoll als „Eingabe: <Elementpfad>: <Meldung> [<Regel>]“ (Fehler als ERROR, Warnungen wie
-  leere Listen und leere Texte einer Sprache als WARN) und enden mit „→ Eingabe, Zeile 12“. Im
-  Eingabefeld sind die Zeilen markiert: rot bei Fehlern, grau bei Warnungen; der Tooltip über der
-  Zeilennummer zeigt die Meldungen, ein Klick darauf oder auf den Link im Protokoll springt zur Zeile und markiert sie.
-  Auch Syntaxfehler (JSON oder XML nicht lesbar) zeigen so ihre Zeile. Übersetzt wird trotz
-  Befunden. Die Markierungen verschwinden, sobald man den Text ändert, und kommen mit der
-  nächsten Übersetzung neu. Bei AASX gibt es keine Zeilen, nur den Elementpfad.
+  JSON-Schema des Metamodells, die Constraints (AASd-002, AASd-022, AASd-108, AASd-109, eindeutige
+  ids, ab 0.6.0 auch die Schlüsselketten von Referenzen, AASd-121 bis AASd-128 und AASd-133) und
+  die Werte (passend zum `valueType`, `min` ≤ `max`). Die Befunde stehen im Protokoll als „Eingabe:
+  <Elementpfad>: <Meldung> [<Regel>]“ (Fehler als ERROR, Warnungen wie leere Listen und leere
+  Texte einer Sprache als WARN) und enden mit „→ Eingabe, Zeile 12“. Im Eingabefeld sind die
+  Zeilen markiert: rot bei Fehlern, grau bei Warnungen; der Tooltip über der Zeilennummer zeigt
+  die Meldungen, ein Klick darauf oder auf den Link im Protokoll springt zur Zeile und markiert
+  sie. Auch Syntaxfehler (JSON oder XML nicht lesbar) zeigen so ihre Zeile. Übersetzt wird trotz
+  Befunden. Die Markierungen verschwinden, sobald man den Text ändert, und kommen mit der nächsten
+  Übersetzung neu. Bei AASX gibt es keine Zeilen, nur den Elementpfad.
 
 ## Aufbau
 
@@ -55,15 +55,15 @@ Dockerfile  Container für Cloud Run: aas2cd-Release-Jar (mit SHA-256-Prüfung) 
 ```
 
 Der Dienst hat außer aas2cd keine Abhängigkeiten. Er nutzt die öffentliche API von aas2cd
-(`AasLoader`, `InputChecker`, `AasToCdTranslator`, `CdPrinter`, `OdPrinter`, `CdValidator`,
-`OdValidator`)
-und bindet das ausführbare Jar eines GitHub-Releases ein; Jackson kommt aus diesem Jar mit.
+(`AasLoader`, `InputChecker`, `InputFinding`, `AasToCdTranslator`, `CdPrinter`, `OdPrinter`,
+`PlantUmlPrinter`, `OdPlantUmlPrinter`, `SvgRenderer`, `CdValidator`, `OdValidator`) und bindet
+das ausführbare Jar eines GitHub-Releases ein; Jackson kommt aus diesem Jar mit.
 
 ### API
 
 | Endpunkt | Bedeutung |
 |---|---|
-| `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `checkInput`, `validate` (jeweils `true`/`false`), `graphics` (`none`, `compact` oder `detailed`, Standard `none`). Antwort: JSON mit `ok`, `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `cdSvg`, `odSvg` (SVG oder `null`), `log` (Einträge mit `ms`, `level`, `message`, bei Bezug auf eine Zeile zusätzlich `diagram` (`cd` oder `od` für die Diagramme, `aas` für die Eingabe), `line` und, von MontiCore und der Eingabeprüfung, `column`). Kommt eine zweite Übersetzung desselben Clients vor Ablauf der Sperre, antwortet der Dienst mit `429`, `Retry-After` und `retryAfterMs` |
+| `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `checkInput`, `validate` (jeweils `true`/`false`), `graphics` (`none`, `compact` oder `detailed`, Standard `none`). Antwort: JSON mit `ok`, `aas2cd` (Version), `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `cdSvg`, `odSvg` (SVG oder `null`), `log` (Einträge mit `ms`, `level`, `message`, bei Bezug auf eine Zeile zusätzlich `diagram` (`cd` oder `od` für die Diagramme, `aas` für die Eingabe), `line` und, von MontiCore und der Eingabeprüfung, `column`). Kommt eine zweite Übersetzung desselben Clients vor Ablauf der Sperre, antwortet der Dienst mit `429`, `Retry-After` und `retryAfterMs`. Fehler (`400` leere Eingabe, `413` größer als `MAX_UPLOAD_MB`, `429`, `500`) liefern `ok: false`, `error` und ein `log` mit dem Eintrag |
 | `GET /api/health` | `{"status":"ok","aas2cd":"0.6.0","rateLimitSeconds":10}` |
 
 ```bash
@@ -80,7 +80,7 @@ curl -s --data-binary @web/examples/milling-machine.json "http://localhost:8080/
 | `GRAPHICS_MAX_ELEMENTS` | `1000` | größere Diagramme (Klassen und Enums bzw. Objekte) werden nicht gerendert, als Schutz vor sehr großen Eingaben; ob eine Grafik lesbar ist, entscheidet die Seite nach ihrer Größe |
 | `RATE_LIMIT_SECONDS` | `10` | höchstens eine Übersetzung pro Client (IP-Adresse) und so vielen Sekunden; `0` schaltet die Sperre ab. Die Seite zeigt die Wartezeit als Countdown auf dem Button und holt eine Übersetzung, die in die Sperre fällt, danach nach. Der Zähler liegt im Speicher je Instanz: bei zwei Cloud-Run-Instanzen sind im ungünstigsten Fall zwei Übersetzungen pro Sperrzeit möglich |
 | `THREADS` | `4` | parallele Anfragen; MontiCore-Validierungen laufen ohnehin nacheinander |
-| `WEB_ROOT` | – | liefert zusätzlich die Seite aus diesem Ordner aus (lokal, Test) |
+| `WEB_ROOT` | – | liefert zusätzlich die Seite aus diesem Ordner aus; lokal zum Testen, `scripts/deploy-cloudrun.sh` setzt es auch auf Cloud Run (`/app/web`), dort ohne Handbuch |
 
 ## Lokal starten
 
@@ -137,16 +137,16 @@ ALLOWED_ORIGINS=https://awortmann.github.io scripts/deploy-cloudrun.sh
 ```
 
 Für spätere Updates (gcloud angemeldet) fasst `scripts/deploy.sh` das zusammen: Es rollt mit
-Projekt `aas2cd-web`, Region `europe-west1` und Origin `https://awortmann.github.io` aus (jeweils
-per Umgebungsvariable `PROJECT`, `REGION`, `SERVICE`, `ALLOWED_ORIGINS` änderbar) und prüft
-danach über `/api/health`, dass der Dienst die aas2cd-Version aus dem `Dockerfile` meldet; sonst
-endet es mit Exit-Code 1.
+Projekt und Dienst `aas2cd-web`, Region `europe-west1` und Origin `https://awortmann.github.io`
+aus (jeweils per Umgebungsvariable `PROJECT`, `REGION`, `SERVICE`, `ALLOWED_ORIGINS` änderbar)
+und prüft danach über `/api/health`, dass der Dienst die aas2cd-Version aus dem `Dockerfile`
+meldet; sonst endet es mit Exit-Code 1.
 
 ```bash
 scripts/deploy.sh
 ```
 
-Das Skript gibt am Ende die Adresse des Dienstes aus (`https://aas2cd-web-….run.app`). Die
+Beide Skripte geben die Adresse des Dienstes aus (`https://aas2cd-web-….run.app`). Die
 Einstellungen halten den Dienst im kostenlosen Kontingent von Cloud Run, solange er wenig
 genutzt wird: keine dauerhaft laufende Instanz (`--min-instances 0`), höchstens zwei Instanzen,
 1 GiB Speicher, CPU nur während Anfragen. Nach Leerlauf dauert die erste Anfrage daher einige
@@ -154,11 +154,11 @@ Sekunden (Kaltstart); die Seite zeigt das an und weckt den Dienst schon beim Lad
 Docker-Build erzeugtes CDS-Archiv verkürzt den Kaltstart.
 
 Empfehlenswert: ein Budget mit Benachrichtigung im Abrechnungskonto und eine Cleanup-Policy für
-alte Images im Artifact Registry (das kostenlose Kontingent dort sind 0,5 GB).
+alte Images in der Artifact Registry (das kostenlose Kontingent dort sind 0,5 GB).
 
 **Automatisch per GitHub Actions** (`.github/workflows/cloudrun.yml`, bei Änderungen an
-`server/` oder `Dockerfile`): braucht Workload Identity Federation zwischen GitHub und Google
-Cloud, siehe
+`server/`, `Dockerfile` oder `web/examples/`): braucht Workload Identity Federation zwischen
+GitHub und Google Cloud, siehe
 [google-github-actions/auth](https://github.com/google-github-actions/auth#preferred-direct-workload-identity-federation),
 und im Repository die Variablen `GCP_PROJECT_ID`, `GCP_REGION`, `ALLOWED_ORIGINS` sowie die
 Secrets `GCP_WORKLOAD_IDENTITY_PROVIDER` und `GCP_SERVICE_ACCOUNT`. Der manuelle Weg oben reicht
@@ -183,7 +183,9 @@ der Link führt dort ins Leere.
 
 Im `Dockerfile` `AAS2CD_VERSION` und `AAS2CD_SHA256` auf das neue Release setzen (die Prüfsumme
 steht als `.sha256`-Datei am Release). `scripts/dev.sh` liest beide Werte von dort. Mit dem
-Push veröffentlicht der Workflow *Pages* auch das Handbuch der neuen Version.
+Push veröffentlicht der Workflow *Pages* auch das Handbuch der neuen Version. Den Dienst auf Cloud
+Run rollt danach `scripts/deploy.sh` neu aus (prüft die Version über `/api/health`), sofern der
+Workflow *Cloud Run* nicht eingerichtet ist.
 
 ## Beispiele
 
