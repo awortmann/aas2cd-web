@@ -136,6 +136,16 @@ für `allUsers` per Richtlinie verbieten:
 ALLOWED_ORIGINS=https://awortmann.github.io scripts/deploy-cloudrun.sh
 ```
 
+Für spätere Updates (gcloud angemeldet) fasst `scripts/deploy.sh` das zusammen: Es rollt mit
+Projekt `aas2cd-web`, Region `europe-west1` und Origin `https://awortmann.github.io` aus (jeweils
+per Umgebungsvariable `PROJECT`, `REGION`, `SERVICE`, `ALLOWED_ORIGINS` änderbar) und prüft
+danach über `/api/health`, dass der Dienst die aas2cd-Version aus dem `Dockerfile` meldet; sonst
+endet es mit Exit-Code 1.
+
+```bash
+scripts/deploy.sh
+```
+
 Das Skript gibt am Ende die Adresse des Dienstes aus (`https://aas2cd-web-….run.app`). Die
 Einstellungen halten den Dienst im kostenlosen Kontingent von Cloud Run, solange er wenig
 genutzt wird: keine dauerhaft laufende Instanz (`--min-instances 0`), höchstens zwei Instanzen,
