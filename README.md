@@ -64,7 +64,7 @@ das ausführbare Jar eines GitHub-Releases ein; Jackson kommt aus diesem Jar mit
 | Endpunkt | Bedeutung |
 |---|---|
 | `POST /api/translate` | Rumpf: die AAS (JSON, XML oder AASX-Bytes). Query-Parameter: `fileName`, `name`, `package`, `shells`, `semanticIds`, `merge`, `documentation`, `mergeInstances`, `checkInput`, `validate` (jeweils `true`/`false`), `graphics` (`none`, `compact` oder `detailed`, Standard `none`). Antwort: JSON mit `ok`, `aas2cd` (Version), `diagramName`, `cd`, `cdValid`, `od`, `odValid`, `cdSvg`, `odSvg` (SVG oder `null`), `log` (Einträge mit `ms`, `level`, `message`, bei Bezug auf eine Zeile zusätzlich `diagram` (`cd` oder `od` für die Diagramme, `aas` für die Eingabe), `line` und, von MontiCore und der Eingabeprüfung, `column`). Kommt eine zweite Übersetzung desselben Clients vor Ablauf der Sperre, antwortet der Dienst mit `429`, `Retry-After` und `retryAfterMs`. Fehler (`400` leere Eingabe, `413` größer als `MAX_UPLOAD_MB`, `429`, `500`) liefern `ok: false`, `error` und ein `log` mit dem Eintrag |
-| `GET /api/health` | `{"status":"ok","aas2cd":"0.6.0","rateLimitSeconds":10}` |
+| `GET /api/health` | `{"status":"ok","aas2cd":"0.6.1","rateLimitSeconds":10}` |
 
 ```bash
 curl -s --data-binary @web/examples/milling-machine.json "http://localhost:8080/api/translate?fileName=milling-machine.json"
